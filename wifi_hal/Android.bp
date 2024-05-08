@@ -23,12 +23,22 @@ soong_config_module_type_import {
     from: "frameworks/opt/net/wifi/libwifi_hal/Android.bp",
     module_types: ["wifi_cc_defaults"],
 }
+
+nxp_wifi_cc_defaults {
+    name: "libwifi-hal-nxp-default",
+}
+
 cc_library_static {
     name: "libwifi-hal-nxp",
+
+    defaults: ["libwifi-hal-nxp-default"],
 
     cflags: [
         "-Wno-unused-parameter",
         "-Wno-int-to-pointer-cast",
+        "-Wno-maybe-uninitialized",
+        "-Wno-parentheses",
+        "-Werror",
     ],
 
     cppflags: ["-Wno-conversion-null"],
@@ -56,6 +66,24 @@ cc_library_static {
         "liblog",
         "libcutils",
         "libutils",
+        "libbase",
     ],
     proprietary: true,
+}
+
+bootstrap_go_package {
+    name: "soong-wifi_hal",
+    pkgPath: "android/soong/hardware/nxp/wlan/wifi_hal",
+    deps: [
+        "blueprint",
+        "blueprint-pathtools",
+        "soong",
+        "soong-android",
+        "soong-cc",
+        "soong-genrule",
+    ],
+    srcs: [
+        "wifi_hal.go",
+    ],
+    pluginFor: ["soong_build"],
 }
