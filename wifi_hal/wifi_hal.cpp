@@ -38,6 +38,7 @@
 #include <sys/stat.h>
 #include <dirent.h>
 #include <net/if.h>
+#include <android-base/logging.h>
 
 #include "common.h"
 
@@ -71,6 +72,10 @@
 
 #define PROP_VENDOR_TRIGGER_PDN "vendor.nxp.trigger_pdn"
 
+#if defined(NXP_POST_RECOVERY_SCRIPT)
+#define PROP_VENDOR_WIFI_INIT_CONF "vendor.nxp.wifi.init_conf"
+#endif //NXP_POST_RECOVERY_SCRIPT
+
 static void internal_event_handler(wifi_handle handle, int events);
 static int internal_no_seq_check(nl_msg *msg, void *arg);
 static int internal_valid_message_handler(nl_msg *msg, void *arg);
@@ -92,6 +97,7 @@ wifi_error wifi_stop_rssi_monitoring(wifi_request_id id, wifi_interface_handle i
 char    intf_name[IFNAMSIZ + 1];
 char    uap_intf_name[IFNAMSIZ + 1];
 #endif //NXP_VHAL_PRIV_CMD
+bool fw_reload_in_progress = false;
 /**
 * API to set packe filter
 * @param program        pointer to the program byte-code
@@ -440,9 +446,10 @@ int handle_driver_hang_event(struct nl_msg *msg, void *arg)
     return 0;
 }
 
-int handle_fw_reset_success_event(struct nl_msg *msg, void *arg)
+int handle_fw_reset_start_event(struct nl_msg *msg, void *arg)
 {
-    ALOGE("Firmware reset success event received\n");
+    ALOGE("Firmware reset start event received.\n");
+    fw_reload_in_progress = true;
     return 0;
 }
 
@@ -452,12 +459,14 @@ int handle_fw_reset_failure_event(struct nl_msg *msg, void *arg)
     return 0;
 }
 
-int handle_fw_reset_start_event(struct nl_msg *msg, void *arg)
+int handle_fw_reset_success_event(struct nl_msg *msg, void *arg)
 {
-    ALOGE("Firmware reset start event received.\n");
+    ALOGE("Firmware reset success/completed event received\n");
     int fd, r;
     char buf[1];
     int count = (POLL_FW_RESET_STATUS_TIME_MS * 1000) / POLL_DRIVER_DURATION_US;  // wait till 3000 msec
+
+    fw_reload_in_progress = false;
     do {
         // read wifi status
         fd = open("/proc/mwlan/wifi_status", O_RDONLY);
@@ -801,6 +810,23 @@ wifi_error wifi_wait_for_driver_ready(void)
     do {
         if ((fd = fopen("/sys/class/net/wlan0", "r")) != NULL) {
             fclose(fd);
+#if defined(NXP_POST_RECOVERY_SCRIPT)
+            //execute init script command
+            if ((fd = fopen("/vendor/bin/wifi_init.sh", "r")) != NULL) {
+                ALOGI("%s: init/post-recovery script file present, set %s property",
+                        __FUNCTION__, PROP_VENDOR_WIFI_INIT_CONF);
+                //set prop
+                set_prop_int32(PROP_VENDOR_WIFI_INIT_CONF, 1);
+
+                //wait for script to complete. Propety is reset at the end of init/post-recovery script
+                while(get_prop_int32(PROP_VENDOR_WIFI_INIT_CONF) != 0) {
+                    usleep(100000); //100ms
+                }
+                ALOGI("%s: init/post-recovery script execution completed", __FUNCTION__);
+            } else {
+                ALOGI("%s: initt/post-recovery script is not available", __FUNCTION__);
+            }
+#endif //NXP_POST_RECOVERY_SCRIPT
             return WIFI_SUCCESS;
         }
         usleep(POLL_DRIVER_DURATION_US);
@@ -855,6 +881,10 @@ static void internal_cleaned_up_handler(wifi_handle handle)
 void wifi_cleanup(wifi_handle handle, wifi_cleaned_up_handler handler)
 {
     hal_info *info = getHalInfo(handle);
+
+    if (fw_reload_in_progress == true) {
+        CHECK(0) << "fw_reload in progress, restart vhal to trigger Framework WifiselfRecovery";
+    }
     info->cleaned_up_handler = handler;
     info->clean_up = true;
 

@@ -4,6 +4,18 @@ HAL code can support Android Q,R,S.
 
 ChangeLog
 
+2024-march-1 - v009.015
+ * Add support for Post-recovery script execution in Android
+  - Set vendor property "vendor.nxp.wifi.init_conf" after driver ready.
+    Init.rc executes wifi specific init script on property change.
+    This requires init/post-recovery script file present in path
+    /vendor/bin/wifi-init.sh
+    This feature is disabled by default and can be enabled from device
+    specific path BoardConfig.mk by enabling NXP_POST_RECOVERY_SCRIPT macro.
+    NXP "Post_recovery_script_Setup_Guide.docs" can be referred for
+    detailed device specific changes.
+
+
 2023-July-13 - v009.012
   *Support for edmac enable/disable command
     - Add VHAL support to enable/disable edmac.
