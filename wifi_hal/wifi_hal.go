@@ -46,6 +46,7 @@ func libwifiHalADefaults(ctx android.LoadHookContext) {
     }
     p := &props{}
     var platformVersion string = ctx.AConfig().PlatformVersionName()
+    Cflags = append(Cflags, "-DMAJOR_VERSION="+platformVersion)
     switch platformVersion {
     case "9":
         Cflags = append(Cflags, "-DANDROID_9")

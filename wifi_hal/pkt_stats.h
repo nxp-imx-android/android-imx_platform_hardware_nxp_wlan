@@ -20,12 +20,14 @@
 #ifndef _PKT_STATS_H_
 #define _PKT_STATS_H_
 
+#define MAX_FATE_FRAME_CONTENT 256
+
 typedef struct {
     frame_type payload_type;
     u32 driver_timestamp_usec;
     u32 firmware_timestamp_usec;
     u32 frame_len;
-    char *frame_content;
+    char frame_content[MAX_FATE_FRAME_CONTENT];
 } frame_info_i;
 
 typedef struct {

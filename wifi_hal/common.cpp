@@ -94,10 +94,25 @@ wifi_error wifi_register_vendor_handler(wifi_handle handle,
 {
     hal_info *info = (hal_info *)handle;
 
-    /* TODO: check for multiple handlers? */
     pthread_mutex_lock(&info->cb_lock);
 
     wifi_error result = WIFI_ERROR_OUT_OF_MEMORY;
+
+    /* In case of "wifi_scan_always_enabled" global settings enabled,
+     * events gets re-registered without wifi_cleanup(). hence update the
+     * event handler if it was already registered.
+     */
+    for (int i = 0; i < info->num_event_cb; i++) {
+        if (info->event_cb[i].vendor_id == id &&
+            info->event_cb[i].vendor_subcmd == subcmd) {
+            info->event_cb[i].cb_func = func;
+            info->event_cb[i].cb_arg = arg;
+            ALOGV("Updated event handler %p for vendor 0x%0x, subcmd 0x%0x, and"
+                  " arg %p", func, id, subcmd, arg);
+            pthread_mutex_unlock(&info->cb_lock);
+            return WIFI_SUCCESS;
+        }
+    }
 
     if (info->num_event_cb < info->alloc_event_cb) {
         info->event_cb[info->num_event_cb].nl_cmd  = NL80211_CMD_VENDOR;

@@ -4,6 +4,16 @@ HAL code can support Android Q,R,S.
 
 ChangeLog
 
+2024-May-15 - v009.016
+ * Support for compiling Wifi-HAL in the Android 14 codebase has been added by
+   converting the Android.mk file to an Android.bp file.Additionally,conditional
+   statements from the makefiles are managed through the wifi_hal.go Golang file.
+
+   Note: For compiling Wifi-HAL on Android 14 and later versions,only
+         Android.bp and wifi_hal.go files should be used in the package.For
+         older versions(Android-13 and lower),continue using the Android.mk file.
+
+
 2024-march-1 - v009.015
  * Add support for Post-recovery script execution in Android
   - Set vendor property "vendor.nxp.wifi.init_conf" after driver ready.

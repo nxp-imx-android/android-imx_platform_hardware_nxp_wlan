@@ -48,8 +48,14 @@
 
 #include "common.h"
 #include "cpp_bindings.h"
+#if MAJOR_VERSION >= 14
 #include <hardware_legacy/rtt.h>
 #include <hardware_legacy/roam.h>
+#else
+#include "rtt.h"
+#include "roam.h"
+#endif
+
 /*
  BUGBUG: normally, libnl allocates ports for all connections it makes; but
  being a static library, it doesn't really know how many other netlink connections
@@ -811,19 +817,19 @@ wifi_error wifi_wait_for_driver_ready(void)
         if ((fd = fopen("/sys/class/net/wlan0", "r")) != NULL) {
             fclose(fd);
 #if defined(NXP_POST_RECOVERY_SCRIPT)
-            //execute init script command
-            if ((fd = fopen("/vendor/bin/wifi_init.sh", "r")) != NULL) {
+	    //execute init script command
+	    if ((fd = fopen("/vendor/bin/wifi_init.sh", "r")) != NULL) {
                 ALOGI("%s: init/post-recovery script file present, set %s property",
                         __FUNCTION__, PROP_VENDOR_WIFI_INIT_CONF);
-                //set prop
+		//set prop
                 set_prop_int32(PROP_VENDOR_WIFI_INIT_CONF, 1);
 
-                //wait for script to complete. Propety is reset at the end of init/post-recovery script
-                while(get_prop_int32(PROP_VENDOR_WIFI_INIT_CONF) != 0) {
-                    usleep(100000); //100ms
+		//wait for script to complete. Propety is reset at the end of init/post-recovery script
+		while(get_prop_int32(PROP_VENDOR_WIFI_INIT_CONF) != 0) {
+		    usleep(100000); //100ms
                 }
                 ALOGI("%s: init/post-recovery script execution completed", __FUNCTION__);
-            } else {
+	    } else {
                 ALOGI("%s: initt/post-recovery script is not available", __FUNCTION__);
             }
 #endif //NXP_POST_RECOVERY_SCRIPT
