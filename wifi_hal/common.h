@@ -42,8 +42,7 @@
 #include <netlink/object-api.h>
 #include <netlink/netlink.h>
 #include <netlink/socket.h>
-#include <netlink-private/object-api.h>
-#include <netlink-private/types.h>
+#include <nl-core.h>
 #include <stddef.h>
 #include <sys/types.h>
 #include <unistd.h>
