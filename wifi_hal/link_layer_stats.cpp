@@ -77,6 +77,17 @@ typedef struct {
    wifi_channel_stat channels[];          // channel statistics
 } wifi_radio_stat_nxp;
 
+/* peer statistics */
+typedef struct {
+   wifi_peer_type type;           // peer type (AP, TDLS, GO etc.)
+   u8 peer_mac_address[6];        // mac address
+   u32 capabilities;              // peer WIFI_CAPABILITY_XXX
+   bssload_info_t bssload;        // STA count and CU
+   u32 num_rate;                  // number of rates
+   wifi_rate_stat rate_stats[];   // per rate statistics, number of entries  = num_rate
+} wifi_peer_info_nxp;
+
+
 /* interface statistics */
 typedef struct {
    //wifi_interface_handle iface;          // wifi interface
@@ -99,7 +110,7 @@ typedef struct {
    wifi_rssi rssi_ack;                   // access Point ACK RSSI (averaged) from connected AP
    wifi_wmm_ac_stat ac[WIFI_AC_MAX];     // per ac data packet statistics
    u32 num_peers;                        // number of peers
-   wifi_peer_info peer_info[];           // per peer statistics
+   wifi_peer_info_nxp peer_info[];           // per peer statistics
 } wifi_iface_stat_nxp;
 
 class GetLinkStats : public WifiCommand
@@ -173,22 +184,34 @@ public:
         memset(iface_stat, 0, iface_len);
         iface_stat->iface = NULL;
 	
-		/*Copy the iface stat elements one by one.*/
-		memcpy((u8 *)&iface_stat->info, &iface_stat_nxp->info,sizeof(iface_stat_nxp->info));
-		iface_stat->beacon_rx = iface_stat_nxp->beacon_rx;
-		iface_stat->average_tsf_offset = iface_stat_nxp->average_tsf_offset;
-		iface_stat->leaky_ap_detected = iface_stat_nxp->leaky_ap_detected;
-		iface_stat->leaky_ap_avg_num_frames_leaked = iface_stat_nxp->leaky_ap_avg_num_frames_leaked;
-		iface_stat->leaky_ap_guard_time = iface_stat_nxp->leaky_ap_guard_time;
-		iface_stat->mgmt_rx = iface_stat_nxp->mgmt_rx;
-		iface_stat->mgmt_action_rx = iface_stat_nxp->mgmt_action_rx;
-		iface_stat->mgmt_action_tx = iface_stat_nxp->mgmt_action_tx;
-		iface_stat->rssi_mgmt = iface_stat_nxp->rssi_mgmt;
-		iface_stat->rssi_data = iface_stat_nxp->rssi_data;
-		iface_stat->rssi_ack = iface_stat_nxp->rssi_ack;
-		memcpy((u8 *)iface_stat->ac, iface_stat_nxp->ac,sizeof(wifi_wmm_ac_stat)*WIFI_AC_MAX);
-		iface_stat->num_peers = iface_stat_nxp->num_peers;
-		memcpy(&iface_stat->peer_info, &iface_stat_nxp->peer_info, iface_len - sizeof(wifi_iface_stat_nxp));
+        /*Copy the iface stat elements one by one.*/
+        memcpy((u8 *)&iface_stat->info, &iface_stat_nxp->info,sizeof(iface_stat_nxp->info));
+        iface_stat->beacon_rx = iface_stat_nxp->beacon_rx;
+        iface_stat->average_tsf_offset = iface_stat_nxp->average_tsf_offset;
+        iface_stat->leaky_ap_detected = iface_stat_nxp->leaky_ap_detected;
+        iface_stat->leaky_ap_avg_num_frames_leaked = iface_stat_nxp->leaky_ap_avg_num_frames_leaked;
+        iface_stat->leaky_ap_guard_time = iface_stat_nxp->leaky_ap_guard_time;
+        iface_stat->mgmt_rx = iface_stat_nxp->mgmt_rx;
+        iface_stat->mgmt_action_rx = iface_stat_nxp->mgmt_action_rx;
+        iface_stat->mgmt_action_tx = iface_stat_nxp->mgmt_action_tx;
+        iface_stat->rssi_mgmt = iface_stat_nxp->rssi_mgmt;
+        iface_stat->rssi_data = iface_stat_nxp->rssi_data;
+        iface_stat->rssi_ack = iface_stat_nxp->rssi_ack;
+        memcpy((u8 *)iface_stat->ac, iface_stat_nxp->ac,sizeof(wifi_wmm_ac_stat)*WIFI_AC_MAX);
+        iface_stat->num_peers = iface_stat_nxp->num_peers;
+        for (i = 0; i < iface_stat->num_peers; i++) {
+            iface_stat->peer_info[i].type = iface_stat_nxp->peer_info[i].type;
+            memcpy(iface_stat->peer_info[i].peer_mac_address, iface_stat_nxp->peer_info[i].peer_mac_address, 6);
+            iface_stat->peer_info[i].capabilities = iface_stat_nxp->peer_info[i].capabilities;
+#if MAJOR_VERSION >= 12
+            iface_stat->peer_info[i].bssload.sta_count = iface_stat_nxp->peer_info[i].bssload.sta_count;
+            iface_stat->peer_info[i].bssload.chan_util = iface_stat_nxp->peer_info[i].bssload.chan_util;
+#endif
+            iface_stat->peer_info[i].num_rate = iface_stat_nxp->peer_info[i].num_rate;
+            memcpy(iface_stat->peer_info[i].rate_stats, iface_stat_nxp->peer_info[i].rate_stats,
+                   (sizeof(wifi_rate_stat) * iface_stat->peer_info[i].num_rate));
+       }
+
         /** Process Num of RADIO */
         if(!tb_vendor[NXP_ATTR_LL_STATS_NUM_RADIOS]){
             ALOGE("NXP_ATTR_LL_STATS_NUM_RADIOS not found\n");

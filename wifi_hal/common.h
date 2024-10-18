@@ -16,7 +16,11 @@
  * limitations under the License.
  */
 
+#if MAJOR_VERSION >= 14
 #include <hardware_legacy/wifi_hal.h>
+#else
+#include "wifi_hal.h"
+#endif
 
 #ifndef __WIFI_HAL_COMMON_H__
 #define __WIFI_HAL_COMMON_H__
@@ -53,7 +57,7 @@
 #include <stdarg.h>
 #include "pkt_stats.h"
 
-#define WIFI_HAL_VERSION      "009.015"
+#define WIFI_HAL_VERSION      "009.016"
 
 // some common macros
 #define min(x, y)       ((x) < (y) ? (x) : (y))

@@ -179,6 +179,10 @@ public:
             status = WIFI_ERROR_INVALID_ARGS;
             return status;
         }
+        int len2 = nla_len(tb_vendor[NXP_ATTR_LOGGER_NAME]);
+        if (bufferSize < len2)
+               return NL_SKIP;
+        bufferSize = len2;
         memcpy(Buffer, nla_data(tb_vendor[NXP_ATTR_LOGGER_NAME]) ,bufferSize);
         return NL_OK;
     }
@@ -548,10 +552,22 @@ public:
         if(nla){
             memcpy(&info->pkt_fate_stats->tx_fate_stats[info->pkt_fate_stats->n_tx_stats_collected],
                     (wifi_tx_report_i *)nla_data(nla), nla->nla_len);
-            info->pkt_fate_stats->tx_fate_stats[info->pkt_fate_stats->n_tx_stats_collected].frame_inf.frame_content = NULL;
             if(tb_vendor[NXP_ATTR_LOGGER_PKT_FATE_FRAME_CONTENT]){
-                info->pkt_fate_stats->tx_fate_stats[info->pkt_fate_stats->n_tx_stats_collected].frame_inf.frame_content\
-                = (char *)nla_data(tb_vendor[NXP_ATTR_LOGGER_PKT_FATE_FRAME_CONTENT]);
+                wifi_tx_report_i *pkt_fate_stats;
+
+                pkt_fate_stats = &(info->pkt_fate_stats->tx_fate_stats[info->pkt_fate_stats->n_tx_stats_collected]);
+                pkt_fate_stats->frame_inf.frame_len = nla_len(tb_vendor[NXP_ATTR_LOGGER_PKT_FATE_FRAME_CONTENT]);
+
+                if (pkt_fate_stats->frame_inf.frame_len > MAX_FATE_FRAME_CONTENT) {
+                     ALOGW("Received tx_fate_stats frame_len more that MAX_FATE_FRAME_CONTENT : %d,"
+                           "truncated frame_len to %d",
+                           pkt_fate_stats->frame_inf.frame_len, MAX_FATE_FRAME_CONTENT);
+                     pkt_fate_stats->frame_inf.frame_len = MAX_FATE_FRAME_CONTENT;
+		}
+                memcpy(pkt_fate_stats->frame_inf.frame_content,
+                       nla_data(tb_vendor[NXP_ATTR_LOGGER_PKT_FATE_FRAME_CONTENT]),
+                       pkt_fate_stats->frame_inf.frame_len);
+
                 int ftypetx =(int)(info->pkt_fate_stats->tx_fate_stats[info->pkt_fate_stats->n_tx_stats_collected].frame_inf.payload_type);
                 if ((ftypetx != FRAME_TYPE_ETHERNET_II) && (ftypetx != FRAME_TYPE_80211_MGMT)) {
                      info->pkt_fate_stats->tx_fate_stats[info->pkt_fate_stats->n_tx_stats_collected].frame_inf.payload_type = FRAME_TYPE_UNKNOWN;
@@ -564,10 +580,22 @@ public:
         if(nla){
             memcpy(&info->pkt_fate_stats->rx_fate_stats[info->pkt_fate_stats->n_rx_stats_collected],
                     (wifi_rx_report_i *)nla_data(nla), nla->nla_len);
-            info->pkt_fate_stats->rx_fate_stats[info->pkt_fate_stats->n_rx_stats_collected].frame_inf.frame_content = NULL;
             if(tb_vendor[NXP_ATTR_LOGGER_PKT_FATE_FRAME_CONTENT]){
-                info->pkt_fate_stats->rx_fate_stats[info->pkt_fate_stats->n_rx_stats_collected].frame_inf.frame_content\
-                = (char *)nla_data(tb_vendor[NXP_ATTR_LOGGER_PKT_FATE_FRAME_CONTENT]);
+                 wifi_rx_report_i *pkt_fate_stats;
+                 pkt_fate_stats = &(info->pkt_fate_stats->rx_fate_stats[info->pkt_fate_stats->n_rx_stats_collected]);
+
+                pkt_fate_stats->frame_inf.frame_len = nla_len(tb_vendor[NXP_ATTR_LOGGER_PKT_FATE_FRAME_CONTENT]);
+                if (pkt_fate_stats->frame_inf.frame_len > MAX_FATE_FRAME_CONTENT) {
+                     ALOGW("Received rx_fate_stats frame_len more that MAX_FATE_FRAME_CONTENT : %d, "
+                           "truncated frame_len to %d",
+                           pkt_fate_stats->frame_inf.frame_len, MAX_FATE_FRAME_CONTENT);
+                     pkt_fate_stats->frame_inf.frame_len = MAX_FATE_FRAME_CONTENT;
+		}
+
+                memcpy(pkt_fate_stats->frame_inf.frame_content,
+                       nla_data(tb_vendor[NXP_ATTR_LOGGER_PKT_FATE_FRAME_CONTENT]),
+                       pkt_fate_stats->frame_inf.frame_len);
+
                 int ftyperx =(int)(info->pkt_fate_stats->rx_fate_stats[info->pkt_fate_stats->n_rx_stats_collected].frame_inf.payload_type);
                 if ((ftyperx != FRAME_TYPE_ETHERNET_II) && (ftyperx != FRAME_TYPE_80211_MGMT)) {
                      info->pkt_fate_stats->rx_fate_stats[info->pkt_fate_stats->n_rx_stats_collected].frame_inf.payload_type = FRAME_TYPE_UNKNOWN;
@@ -585,24 +613,30 @@ wifi_error wifi_start_pkt_fate_monitoring(wifi_interface_handle handle)
     wifi_handle wifiHandle = getWifiHandle(handle);
     hal_info *info = getHalInfo(wifiHandle);
 
-    if (info->fate_monitoring_enabled == true) {
-        ALOGW("Packet monitoring is already enabled");
-        return WIFI_SUCCESS;
+    /*
+     * If Android "wifi_scan_always_enabled" global settings is enabled
+     * then wifi_start_pkt_fate_monitoring() gets called on every wifi toggle
+     * without wifi_cleanup(). Hence in this case re-enable pkt_fate_monitoring
+     */
+    if (info->pkt_fate_stats)
+        free(info->pkt_fate_stats);
+
+    info->pkt_fate_stats = (packet_fate_monitor_info *) malloc (
+                                          sizeof(packet_fate_monitor_info));
+    if (info->pkt_fate_stats == NULL) {
+        ALOGE("Failed to allocate memory for : %zu bytes",
+              sizeof(packet_fate_monitor_info));
+        return WIFI_ERROR_OUT_OF_MEMORY;
     }
+    memset(info->pkt_fate_stats, 0, sizeof(packet_fate_monitor_info));
+
     StartPktFateCommand *cmd = new StartPktFateCommand(handle);
     if (cmd) {
         wifi_register_cmd(wifiHandle, 0, cmd);
         wifi_error result = (wifi_error)cmd->start();
         if (result != WIFI_SUCCESS)
             wifi_unregister_cmd(wifiHandle, 0);
-        info->pkt_fate_stats = (packet_fate_monitor_info *) malloc (
-                                              sizeof(packet_fate_monitor_info));
-        if (info->pkt_fate_stats == NULL) {
-            ALOGE("Failed to allocate memory for : %zu bytes",
-                  sizeof(packet_fate_monitor_info));
-            return WIFI_ERROR_OUT_OF_MEMORY;
-        }
-        memset(info->pkt_fate_stats, 0, sizeof(packet_fate_monitor_info));
+
         pthread_mutex_lock(&info->pkt_fate_stats_lock);
         info->fate_monitoring_enabled = true;
         pthread_mutex_unlock(&info->pkt_fate_stats_lock);
