@@ -26,7 +26,7 @@
 #include "common/qca-vendor-attr.h"
 #include "driver_nl80211.h"
 #include "wpa_supplicant_i.h"
-#ifdef ANDROID_12
+#ifdef ANDROID_12_PLUS
 #include "../wpa_supplicant/config.h"
 #else
 #include "config.h"
@@ -241,27 +241,27 @@ int wpa_driver_nl80211_driver_cmd(void *priv, char *cmd, char *buf,
         linux_set_iface_flags(drv->global->ioctl_sock, bss->ifname, 1);
         wpa_msg(drv->ctx, MSG_INFO, WPA_EVENT_DRIVER_STATE "STARTED");
     } else if(os_strncasecmp(cmd, "COUNTRY", strlen("COUNTRY")) == 0
-		    && ((strlen(cmd) - strlen("COUNTRY") - 1) >= 2)
-		    && (os_strcasecmp(cmd, "COUNTRYCODE") != 0)) {
+              && ((strlen(cmd) - strlen("COUNTRY") - 1) >= 2)
+              && (os_strncasecmp(cmd, "COUNTRYCODE", strlen("COUNTRYCODE")) != 0)) {
         char alpha2[3];
-    struct nl_msg *msg;
+        struct nl_msg *msg;
 
-    msg = nlmsg_alloc();
-    if (!msg)
-        return -ENOMEM;
+        msg = nlmsg_alloc();
+        if (!msg)
+            return -ENOMEM;
 
-    alpha2[0] = cmd[strlen("COUNTRY") + 1];
-    alpha2[1] = cmd[strlen("COUNTRY") + 2];
-    alpha2[2] = '\0';
-    if (!nl80211_cmd(drv, msg, 0, NL80211_CMD_REQ_SET_REG) ||
-    nla_put_string(msg, NL80211_ATTR_REG_ALPHA2, alpha2)) {
-        nlmsg_free(msg);
-        return -EINVAL;
-    }
-#ifdef ANDROID_12
-    if (send_and_recv_msgs(drv, msg, NULL, NULL, NULL, NULL))
+        alpha2[0] = cmd[strlen("COUNTRY") + 1];
+        alpha2[1] = cmd[strlen("COUNTRY") + 2];
+        alpha2[2] = '\0';
+        if (!nl80211_cmd(drv, msg, 0, NL80211_CMD_REQ_SET_REG) ||
+        nla_put_string(msg, NL80211_ATTR_REG_ALPHA2, alpha2)) {
+            nlmsg_free(msg);
+            return -EINVAL;
+        }
+#ifdef ANDROID_12_PLUS
+        if (send_and_recv_msgs(drv, msg, NULL, NULL, NULL, NULL))
 #else
-    if (send_and_recv_msgs(drv, msg, NULL, NULL))
+        if (send_and_recv_msgs(drv, msg, NULL, NULL))
 #endif
         return -EINVAL;
     } else if (os_strcasecmp(cmd, "MACADDR") == 0) {

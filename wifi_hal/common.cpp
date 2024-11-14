@@ -347,6 +347,22 @@ u8 hexc2bin(char chr)
 }
 
 /**
+ *  @brief Convert ASCII hex string into binary data
+ *
+ *  @param hex      ASCII hex string
+ *  @param buf      buf for binary data
+ *  @param len      length of buf
+ */
+void hexs2bin(const u8 *hex, u8 *buf, int len)
+{
+    int i, v1, v2;
+    for (i = 0; i < len; i++) {
+        v1 = hexc2bin(*hex++);
+        v2 = hexc2bin(*hex++);
+        buf[i] = (v1 << 4) | v2;
+    }
+}
+/**
  *  @brief Convert string to hex integer
  *
  *  @param s        A pointer string buffer

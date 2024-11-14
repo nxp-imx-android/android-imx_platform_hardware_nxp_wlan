@@ -268,6 +268,8 @@ wifi_error init_wifi_vendor_hal_func_table(wifi_hal_fn *fn)
     fn->wifi_set_wacp_mode = wifi_set_wacp_mode;
     fn->wifi_get_wacp_mode = wifi_get_wacp_mode;
     fn->wifi_set_edmac_enabled = wifi_set_edmac_enabled;
+    fn->wifi_vendor_cmd_send = wifi_vendor_cmd_send;
+    fn->wifi_vendor_cmd_recv = wifi_vendor_cmd_recv;
 #endif
     fn->wifi_clear_link_stats = wifi_clear_link_stats;
     fn->wifi_get_valid_channels = wifi_get_valid_channels;
@@ -894,6 +896,23 @@ void wifi_cleanup(wifi_handle handle, wifi_cleaned_up_handler handler)
     info->cleaned_up_handler = handler;
     info->clean_up = true;
 
+    //unregister nxp specific event handler
+    ALOGD("wifi_cleanup: unregister NXP specific event handler");
+    wifi_unregister_vendor_handler(handle,
+           MARVELL_OUI, NXP_EVENT_DRIVER_HANG);
+
+    wifi_unregister_vendor_handler(handle,
+           MARVELL_OUI, NXP_EVENT_DUMP_DONE);
+
+    wifi_unregister_vendor_handler(handle,
+           MARVELL_OUI, NXP_EVENT_FW_RESET_SUCCESS);
+
+    wifi_unregister_vendor_handler(handle,
+           MARVELL_OUI, NXP_EVENT_FW_RESET_FAILURE);
+
+    wifi_unregister_vendor_handler(handle,
+           MARVELL_OUI, NXP_EVENT_FW_RESET_START);
+
     pthread_mutex_lock(&info->cb_lock);
 
     int bad_commands = 0;
@@ -916,6 +935,8 @@ void wifi_cleanup(wifi_handle handle, wifi_cleaned_up_handler handler)
 
     for (int i = 0; i < info->num_event_cb; i++) {
         cb_info *cbi = &(info->event_cb[i]);
+        ALOGD("Leaked event handler %p:%p for vendor:  0x%0x and subcmd 0x%0x at %d",
+              cbi->cb_arg, cbi->cb_func, cbi->vendor_id, cbi->vendor_subcmd, i);
         WifiCommand *cmd = (WifiCommand *)cbi->cb_arg;
         ALOGE("Leaked command %p", cmd);
     }
@@ -1721,6 +1742,111 @@ static int wifi_get_multicast_id(wifi_handle handle, const char *name, const cha
         return cmd.getId();
 }
 
+#if defined(NXP_VHAL_PRIV_CMD)
+class SendNLVendorCommand : public WifiCommand {
+private:
+    u32 mLen;
+    char* mData;
+    u32 mSubcmd;
+    u32 mOui;
+
+public:
+    SendNLVendorCommand(wifi_interface_handle iface, u32 oui,
+                     u32 subcmd,  const u8* data, u32 len)
+    : WifiCommand("SendNLVendorCommand", iface, 0)
+    {
+        mOui = oui;
+        mSubcmd = subcmd;
+        mData = (char *)data;
+        mLen = len;
+    }
+
+    virtual int create() {
+        int ret = 0;
+        ret = mMsg.create(mOui, mSubcmd);
+        if(ret < 0){
+            ALOGE("Can't create message to send to driver - %d", ret);
+            return ret;
+        }
+        ret = mMsg.put(NL80211_ATTR_VENDOR_DATA, mData, mLen);
+        if(ret < 0) {
+            ALOGE("Failed to put vendor data");
+            return ret;
+        }
+        return WIFI_SUCCESS;
+    }
+};
+
+class RecvNLVendorCommand : public WifiCommand {
+private:
+    u32 mLen;
+    u32 mSubcmd;
+    u32 mOui;
+    wifi_vendor_cmd_callbacks mCallbacks;
+
+public:
+    RecvNLVendorCommand(wifi_interface_handle iface, u32 oui,
+                     u32 subcmd,  wifi_vendor_cmd_callbacks callbacks)
+    : WifiCommand("RecvNLVendorCommand", iface, 0)
+    {
+        mOui = oui;
+        mSubcmd = subcmd;
+        mCallbacks = callbacks;
+    }
+
+    virtual int create() {
+        int ret = 0;
+        ret = mMsg.create(mOui, mSubcmd);
+        if(ret < 0){
+            ALOGE("RecvNLVendorCommand: Can't create message to send to driver - %d", ret);
+            return ret;
+        }
+	uint8_t data = 0; //data for get
+        ret = mMsg.put(NL80211_ATTR_VENDOR_DATA, &data, 1);
+        if(ret < 0) {
+            ALOGE("Failed to put vendor data");
+            return ret;
+        }
+        return WIFI_SUCCESS;
+    }
+
+    virtual int handleResponse(WifiEvent& reply) {
+       char *buffer = NULL;
+
+       if (reply.get_cmd() != NL80211_CMD_VENDOR) {
+            ALOGE("RecvNLVendorCommand: Ignoring reply with cmd = %d", reply.get_cmd());
+            return NL_SKIP;
+        }
+
+        nlattr *vendor_data = (nlattr *)(reply.get_data(NL80211_ATTR_VENDOR_DATA));
+        int len = reply.get_vendor_data_len();
+        if (vendor_data == NULL) {
+            ALOGE("Error! No data in command response");
+            return NL_SKIP;
+        }
+
+        uint8_t *data = (uint8_t *)malloc(sizeof(uint8_t) * len);
+        if (data == NULL) {
+            ALOGE("RecvNLVendorCommand: Error! malloc failed");
+            return NL_SKIP;
+        }
+        memcpy(data, vendor_data, len);
+
+        ALOGV("RecvNLVendorCommand: vendor cmd response:");
+        hexdump(data, len);
+
+        if(mCallbacks.on_vendor_cmd_dump) {
+            (*mCallbacks.on_vendor_cmd_dump)((char *)data, len);
+        }
+
+        if (data)
+            free(data);
+
+        return WIFI_SUCCESS;
+    }
+};
+#endif //NXP_VHAL_PRIV_CMD
+
 /////////////////////////////////////////////////////////////////////////
 
 static bool is_wifi_interface(const char *name)
@@ -2435,6 +2561,65 @@ done:
         free(cmd);
 
     return ret;
+}
+
+wifi_error wifi_vendor_cmd_send(wifi_interface_handle handle, u32 oui, u32 subcmd, const u8* hex_data, u32 len)
+{
+    char *iface;
+    int ret = WIFI_SUCCESS;
+    u8 *data = NULL;
+    int res;
+
+    iface = ((interface_info *)handle)->name;
+    ALOGI("%s: NL vendor_cmd_send on iface: %s, oui: %x, subcmd: %x len: %d", __func__, iface, oui, subcmd, len);
+
+    ALOGD("hex command buffer data: %s", hex_data);
+
+    if (!strncasecmp("0x", (char *)hex_data, 2)) {
+        hex_data += 2;
+    }
+
+    ALOGV("hex command buffer data: %s", hex_data);
+    hexdump((void *)hex_data, len);
+
+    //convert hex_data to binary data
+    if (len) {
+        len /= 2;
+        data = (uint8_t *)malloc(len);
+        if (!data) {
+            ALOGE("wifi_set_vendor_cmd: malloc failed");
+            return WIFI_ERROR_UNKNOWN;
+        }
+
+        hexs2bin(hex_data, data, len);
+    }
+
+    ALOGV("wifi_vendor_cmd_send: vendor data hexdump after binary conversion: len: %d, hexdump:", len);
+    hexdump((void *)data, len);
+
+    SendNLVendorCommand SendVendorCmd(handle, oui, subcmd, data, len);
+    ret = SendVendorCmd.requestResponse();
+
+    if (data)
+        free(data);
+
+    return (wifi_error)ret;
+}
+
+wifi_error wifi_vendor_cmd_recv(wifi_interface_handle handle, u32 oui, u32 subcmd, wifi_vendor_cmd_callbacks callbacks)
+{
+    char *iface;
+    int ret = WIFI_SUCCESS;
+    u8 *data = NULL;
+    int res;
+
+    iface = ((interface_info *)handle)->name;
+    ALOGI("%s:NL vendor_cmd_recv on iface: %s, oui: %x, subcmd: %x", __func__, iface, oui, subcmd);
+
+    RecvNLVendorCommand RecvVendorCmd(handle, oui, subcmd, callbacks);
+    ret = RecvVendorCmd.requestResponse();
+
+    return (wifi_error)ret;
 }
 #endif //NXP_VHAL_PRIV_CMD
 

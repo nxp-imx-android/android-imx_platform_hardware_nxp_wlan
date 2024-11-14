@@ -661,6 +661,12 @@ public:
         return WIFI_SUCCESS;
     }
 
+    virtual int cancel() {
+        /* unregister wake reason handler */
+        unregisterVendorHandler(MARVELL_OUI, NXP_EVENT_WAKE_REASON_REPORT);
+        return WIFI_SUCCESS;
+    }
+
     virtual int handleEvent(WifiEvent &event){
         u16 reason = 0;
         WLAN_DRIVER_WAKE_REASON_CNT *mWifiWakeReasonCnt = mInfo->wifi_wake_reason_cnt;
