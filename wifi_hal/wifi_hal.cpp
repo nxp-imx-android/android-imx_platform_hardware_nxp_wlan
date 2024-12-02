@@ -48,13 +48,8 @@
 
 #include "common.h"
 #include "cpp_bindings.h"
-#if MAJOR_VERSION >= 14
 #include <hardware_legacy/rtt.h>
 #include <hardware_legacy/roam.h>
-#else
-#include "rtt.h"
-#include "roam.h"
-#endif
 
 /*
  BUGBUG: normally, libnl allocates ports for all connections it makes; but

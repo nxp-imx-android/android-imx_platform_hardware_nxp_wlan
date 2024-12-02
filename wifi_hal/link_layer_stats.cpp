@@ -203,10 +203,8 @@ public:
             iface_stat->peer_info[i].type = iface_stat_nxp->peer_info[i].type;
             memcpy(iface_stat->peer_info[i].peer_mac_address, iface_stat_nxp->peer_info[i].peer_mac_address, 6);
             iface_stat->peer_info[i].capabilities = iface_stat_nxp->peer_info[i].capabilities;
-#if MAJOR_VERSION >= 12
             iface_stat->peer_info[i].bssload.sta_count = iface_stat_nxp->peer_info[i].bssload.sta_count;
             iface_stat->peer_info[i].bssload.chan_util = iface_stat_nxp->peer_info[i].bssload.chan_util;
-#endif
             iface_stat->peer_info[i].num_rate = iface_stat_nxp->peer_info[i].num_rate;
             memcpy(iface_stat->peer_info[i].rate_stats, iface_stat_nxp->peer_info[i].rate_stats,
                    (sizeof(wifi_rate_stat) * iface_stat->peer_info[i].num_rate));

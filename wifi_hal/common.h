@@ -16,11 +16,7 @@
  * limitations under the License.
  */
 
-#if MAJOR_VERSION >= 14
 #include <hardware_legacy/wifi_hal.h>
-#else
-#include "wifi_hal.h"
-#endif
 
 #ifndef __WIFI_HAL_COMMON_H__
 #define __WIFI_HAL_COMMON_H__
