@@ -46,7 +46,12 @@
 #include <netlink/object-api.h>
 #include <netlink/netlink.h>
 #include <netlink/socket.h>
+#if __has_include(<netlink-private/types.h>)
+#include <netlink-private/object-api.h>
+#include <netlink-private/types.h>
+#else
 #include <nl-core.h>
+#endif
 #include <stddef.h>
 #include <sys/types.h>
 #include <unistd.h>

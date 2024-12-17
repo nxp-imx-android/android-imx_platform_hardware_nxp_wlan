@@ -41,6 +41,8 @@ func libwifiHalADefaults(ctx android.LoadHookContext) {
                 Cppflags    []string
                 Cflags      []string
                 proprietary *bool
+                Include_dirs []string
+                Header_libs []string
             }
         }
     }
@@ -71,6 +73,15 @@ func libwifiHalADefaults(ctx android.LoadHookContext) {
     targetArch := ctx.Config().Targets[android.Android][0].Arch.ArchType.Name
     if strings.Contains(targetArch, "64") {
         Cflags = append(Cflags, "-DMLAN_64BIT")
+    }
+
+    //Handling version-specific configurations to handle legacy header dependencies
+    //and libnl references
+    var version int = ctx.AConfig().PlatformSdkVersion().FinalOrFutureInt()
+    //33:android13, 34:android14, 35:android15
+    if(version >= 35) {
+        p.Target.Android.Include_dirs = append(p.Target.Android.Include_dirs, "external/libnl/lib/")
+        p.Target.Android.Header_libs = append(p.Target.Android.Header_libs, "wifi_legacy_headers")
     }
 
     p.Target.Android.Cflags = Cflags
