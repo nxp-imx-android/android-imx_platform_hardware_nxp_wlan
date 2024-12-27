@@ -48,7 +48,7 @@
 
 #include "common.h"
 #include "cpp_bindings.h"
-#if MAJOR_VERSION >= 14
+#if PLATFORM_SDK_VERSION >= 34
 #include <hardware_legacy/rtt.h>
 #include <hardware_legacy/roam.h>
 #else

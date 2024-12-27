@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-#if MAJOR_VERSION >= 14
+#if PLATFORM_SDK_VERSION >= 34
 #include <hardware_legacy/wifi_hal.h>
 #else
 #include "wifi_hal.h"
