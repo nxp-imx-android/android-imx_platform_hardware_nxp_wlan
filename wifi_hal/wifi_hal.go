@@ -80,7 +80,7 @@ func libwifiHalADefaults(ctx android.LoadHookContext) {
     var version int = ctx.AConfig().PlatformSdkVersion().FinalOrFutureInt()
     //Converting Version to string before concat
     Cflags = append(Cflags, "-DPLATFORM_SDK_VERSION="+strconv.Itoa(version))
-    //33:android13, 34:android14, 35:android15
+    //33:android13, 34:android14, 35:android-15
     if(version >= 35) {
         p.Target.Android.Include_dirs = append(p.Target.Android.Include_dirs, "external/libnl/lib/")
         p.Target.Android.Header_libs = append(p.Target.Android.Header_libs, "wifi_legacy_headers")

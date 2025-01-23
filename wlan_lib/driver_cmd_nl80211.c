@@ -35,7 +35,6 @@
 #include "android_drv.h"
 #endif
 #include "linux_ioctl.h"
-#include <stdbool.h>
 
 #define WPA_PS_ENABLED        0
 #define WPA_PS_DISABLED        1

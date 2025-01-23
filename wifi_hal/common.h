@@ -62,7 +62,7 @@
 #include <stdarg.h>
 #include "pkt_stats.h"
 
-#define WIFI_HAL_VERSION      "009.018"
+#define WIFI_HAL_VERSION      "009.019"
 
 // some common macros
 #define min(x, y)       ((x) < (y) ? (x) : (y))
@@ -516,6 +516,7 @@ extern wifi_error wifi_get_wake_reason_stats(wifi_interface_handle iface,
                                             WLAN_DRIVER_WAKE_REASON_CNT *wifi_wake_reason_cnt);
 
 void hexdump(void *bytes, byte len);
+void hexs2bin(const u8 *hex, u8 *buf, int len);
 
 #if defined(NXP_VHAL_PRIV_CMD)
 int prepare_buffer(u8 *buffer, char* cmd, u32 num, char *args[]);
