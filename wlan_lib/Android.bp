@@ -1,0 +1,66 @@
+// Copyright 2025 NXP
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+cc_library_static {
+    name: "lib_wlan_driver_cmd_nxp",
+    srcs: [
+        "driver_cmd_nl80211.c",
+    ],
+    include_dirs: [
+        "external/wpa_supplicant_8/src",
+        "external/wpa_supplicant_8/src/common",
+        "external/wpa_supplicant_8/src/drivers",
+        "external/wpa_supplicant_8/src/l2_packet",
+        "external/wpa_supplicant_8/src/utils",
+        "external/wpa_supplicant_8/src/wps",
+        "external/wpa_supplicant_8/wpa_supplicant",
+        "external/libnl/include"
+    ],
+    cflags: [
+        "-Werror",
+        "-Wno-unused-parameter",
+        "-Wno-macro-redefined",
+        "-DANDROID_12_PLUS",
+        "-DCONFIG_ANDROID_LOG",
+    ],
+    sanitize: {
+        cfi: true,
+        diag: {
+            cfi: true,
+        },
+    },
+    shared_libs: [
+        "libc",
+        "libcutils",
+    ],
+    proprietary: true,
+}
+
+bootstrap_go_package {
+     name: "soong-wifi_lib",
+     pkgPath: "android/soong/hardware/nxp/wlan/wifi_lib",
+     deps: [
+         "blueprint",
+         "blueprint-pathtools",
+         "soong",
+         "soong-android",
+         "soong-cc",
+         "soong-genrule",
+     ],
+     srcs: [
+         "wifi_lib.go",
+     ],
+     pluginFor: ["soong_build"],
+ }
+
