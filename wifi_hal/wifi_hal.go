@@ -20,6 +20,7 @@ import (
     "android/soong/cc"
     "strings"
     "github.com/google/blueprint/proptools"
+    "strconv"
 )
 
 func init() {
@@ -41,12 +42,13 @@ func libwifiHalADefaults(ctx android.LoadHookContext) {
                 Cppflags    []string
                 Cflags      []string
                 proprietary *bool
+                Include_dirs []string
+                Header_libs []string
             }
         }
     }
     p := &props{}
     var platformVersion string = ctx.AConfig().PlatformVersionName()
-    Cflags = append(Cflags, "-DMAJOR_VERSION="+platformVersion)
     switch platformVersion {
     case "9":
         Cflags = append(Cflags, "-DANDROID_9")
@@ -71,6 +73,17 @@ func libwifiHalADefaults(ctx android.LoadHookContext) {
     targetArch := ctx.Config().Targets[android.Android][0].Arch.ArchType.Name
     if strings.Contains(targetArch, "64") {
         Cflags = append(Cflags, "-DMLAN_64BIT")
+    }
+
+    //Handling version-specific configurations to handle legacy header dependencies
+    //and libnl references
+    var version int = ctx.AConfig().PlatformSdkVersion().FinalOrFutureInt()
+    //Converting Version to string before concat
+    Cflags = append(Cflags, "-DPLATFORM_SDK_VERSION="+strconv.Itoa(version))
+    //33:android13, 34:android14, 35:android-15
+    if(version >= 35) {
+        p.Target.Android.Include_dirs = append(p.Target.Android.Include_dirs, "external/libnl/lib/")
+        p.Target.Android.Header_libs = append(p.Target.Android.Header_libs, "wifi_legacy_headers")
     }
 
     p.Target.Android.Cflags = Cflags

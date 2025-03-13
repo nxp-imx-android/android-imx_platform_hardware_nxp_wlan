@@ -48,8 +48,13 @@
 
 #include "common.h"
 #include "cpp_bindings.h"
+#if PLATFORM_SDK_VERSION >= 34
 #include <hardware_legacy/rtt.h>
 #include <hardware_legacy/roam.h>
+#else
+#include "rtt.h"
+#include "roam.h"
+#endif
 
 /*
  BUGBUG: normally, libnl allocates ports for all connections it makes; but
@@ -932,8 +937,6 @@ void wifi_cleanup(wifi_handle handle, wifi_cleaned_up_handler handler)
         cb_info *cbi = &(info->event_cb[i]);
         ALOGD("Leaked event handler %p:%p for vendor:  0x%0x and subcmd 0x%0x at %d",
               cbi->cb_arg, cbi->cb_func, cbi->vendor_id, cbi->vendor_subcmd, i);
-        WifiCommand *cmd = (WifiCommand *)cbi->cb_arg;
-        ALOGE("Leaked command %p", cmd);
     }
 
     pthread_mutex_unlock(&info->cb_lock);

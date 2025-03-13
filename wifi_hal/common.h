@@ -16,7 +16,11 @@
  * limitations under the License.
  */
 
+#if PLATFORM_SDK_VERSION >= 34
 #include <hardware_legacy/wifi_hal.h>
+#else
+#include "wifi_hal.h"
+#endif
 
 #ifndef __WIFI_HAL_COMMON_H__
 #define __WIFI_HAL_COMMON_H__
@@ -42,7 +46,12 @@
 #include <netlink/object-api.h>
 #include <netlink/netlink.h>
 #include <netlink/socket.h>
+#if __has_include(<netlink-private/types.h>)
+#include <netlink-private/object-api.h>
+#include <netlink-private/types.h>
+#else
 #include <nl-core.h>
+#endif
 #include <stddef.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -53,7 +62,7 @@
 #include <stdarg.h>
 #include "pkt_stats.h"
 
-#define WIFI_HAL_VERSION      "009.018"
+#define WIFI_HAL_VERSION      "009.019"
 
 // some common macros
 #define min(x, y)       ((x) < (y) ? (x) : (y))
@@ -507,6 +516,7 @@ extern wifi_error wifi_get_wake_reason_stats(wifi_interface_handle iface,
                                             WLAN_DRIVER_WAKE_REASON_CNT *wifi_wake_reason_cnt);
 
 void hexdump(void *bytes, byte len);
+void hexs2bin(const u8 *hex, u8 *buf, int len);
 
 #if defined(NXP_VHAL_PRIV_CMD)
 int prepare_buffer(u8 *buffer, char* cmd, u32 num, char *args[]);

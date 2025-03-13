@@ -43,13 +43,9 @@ cc_library_static {
 
     cppflags: ["-Wno-conversion-null"],
 
-    include_dirs: [
-        "external/libnl/lib/",
-    ],
-
     header_libs: [
         "libnetlink_iface_headers",
-        "wifi_legacy_headers",
+        "libhardware_legacy_headers",
     ],
 
     srcs: [

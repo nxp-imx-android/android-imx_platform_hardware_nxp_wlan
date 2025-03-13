@@ -21,13 +21,8 @@ ifneq ($(BOARD_WPA_SUPPLICANT_DRIVER),)
   CONFIG_DRIVER_$(BOARD_WPA_SUPPLICANT_DRIVER) := y
 endif
 
-# ANDROID major version check
-MAJOR_VERSION :=$(shell echo $(PLATFORM_VERSION) | cut -f1 -d.)
-
-#check for Android version >= 12
-VERSION_12_PLUS := $(shell test $(MAJOR_VERSION) -gt 11 && echo true)
-
-ifeq ($(VERSION_12_PLUS), true)
+#use PLATFORM_SDK_VERSION to check if it's over Android 12
+ifeq ($(shell expr $(PLATFORM_SDK_VERSION) ">=" 31),1)
 L_CFLAGS += -DANDROID_12_PLUS
 endif
 
@@ -35,7 +30,6 @@ WPA_SUPPL_DIR = external/wpa_supplicant_8
 WPA_SRC_FILE :=
 
 include $(WPA_SUPPL_DIR)/wpa_supplicant/android.config
-include $(LOCAL_PATH)/android.config
 
 WPA_SUPPL_DIR_INCLUDE = $(WPA_SUPPL_DIR)/src \
 	$(WPA_SUPPL_DIR)/src/common \
