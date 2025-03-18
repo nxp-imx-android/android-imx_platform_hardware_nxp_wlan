@@ -22,7 +22,7 @@ import (
 )
 
 func init() {
-    android.RegisterModuleType("lib_driver_cmd_nxp", libDriverCmdFactory)
+    android.RegisterModuleType("lib_driver_cmd_nxp_default", libDriverCmdFactory)
 }
 
 func libDriverCmdFactory() android.Module {
