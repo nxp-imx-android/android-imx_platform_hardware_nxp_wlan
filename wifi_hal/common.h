@@ -62,7 +62,7 @@
 #include <stdarg.h>
 #include "pkt_stats.h"
 
-#define WIFI_HAL_VERSION      "009.019"
+#define WIFI_HAL_VERSION      "009.020"
 
 // some common macros
 #define min(x, y)       ((x) < (y) ? (x) : (y))
