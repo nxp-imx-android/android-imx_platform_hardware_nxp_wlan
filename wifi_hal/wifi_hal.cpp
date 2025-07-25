@@ -1979,8 +1979,8 @@ wifi_error wifi_configure_nd_offload(wifi_interface_handle iface, u8 enable)
 
 wifi_error wifi_set_country_code(wifi_interface_handle handle, const char *country_code)
 {
-    if(!country_code){
-        ALOGE("country_code is NULL");
+     if(!handle || !country_code){
+        ALOGE("Invalid parameters: handle=%p, country_code=%s", handle, country_code ? country_code : "null");
         return WIFI_ERROR_INVALID_ARGS;
     }
     SetCountryCodeCommand command(handle, country_code);
