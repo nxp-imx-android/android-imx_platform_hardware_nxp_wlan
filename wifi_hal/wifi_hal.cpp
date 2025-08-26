@@ -889,6 +889,7 @@ static void internal_cleaned_up_handler(wifi_handle handle)
 void wifi_cleanup(wifi_handle handle, wifi_cleaned_up_handler handler)
 {
     hal_info *info = getHalInfo(handle);
+    char ack[1];
 
     if (fw_reload_in_progress == true) {
         CHECK(0) << "fw_reload in progress, restart vhal to trigger Framework WifiselfRecovery";
@@ -913,6 +914,21 @@ void wifi_cleanup(wifi_handle handle, wifi_cleaned_up_handler handler)
     wifi_unregister_vendor_handler(handle,
            MARVELL_OUI, NXP_EVENT_FW_RESET_START);
 
+    /* wifi event handler(wifi_event_loop()) and wifi_cleanup() runs in two different threads.
+     * If wifi_event_loop() is in middle of processing the event received from driver
+     * (i.e event received just before info->clean_up is set to true.),
+     * wait for current event handling complete.
+     */
+    // Send Termination signal to event handler
+    if (write(info->cleanup_socks[0], "T", 1) < 1) {
+        ALOGE("could not write to cleanup socket");
+    } else {
+        // Wait for Ack
+        if (read(info->cleanup_socks[0], ack, 1) < 1) {
+            ALOGE("Failed to read ack on cleanup socket");
+        }
+    }
+    // Safe to free resources
     pthread_mutex_lock(&info->cb_lock);
 
     int bad_commands = 0;
@@ -955,11 +971,7 @@ void wifi_cleanup(wifi_handle handle, wifi_cleaned_up_handler handler)
     }
 		
 
-    if (write(info->cleanup_socks[0], "T", 1) < 1) {
-        ALOGE("could not write to cleanup socket");
-    } else {
-        ALOGV("Wifi cleanup completed\n");
-    }
+    ALOGV("Wifi cleanup completed\n");
     if (get_prop_int32(PROP_VENDOR_TRIGGER_PDN)) {
         wifi_wait_for_driver_ready();
         LOG_ALWAYS_FATAL("%s is set. Triggering WiFi service restart..",
@@ -1013,9 +1025,14 @@ void wifi_event_loop(wifi_handle handle)
         } else if (pfd[0].revents & POLLIN) {
             internal_pollin_handler(handle);
         } else if (pfd[1].revents & POLLIN) {
-            ALOGV("Got a signal to exit!!!");
+            ALOGD("Got a signal to exit!!!");
             int result2 = read(pfd[1].fd, buf, sizeof(buf));
             ALOGV("Read after POLL returned %d, error no = %d", result2, errno);
+            //Send acknowledgment to wifi_cleanup
+            if (write(info->cleanup_socks[1], "a", 1) < 1) {  // 'a' for ack
+                ALOGE("could not write ack to cleanup socket");
+            }
+            break;
         } else {
             ALOGE("Unknown event - %0x, %0x", pfd[0].revents, pfd[1].revents);
         }
