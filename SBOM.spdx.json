@@ -1,0 +1,71 @@
+{
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "spdxVersion": "SPDX-2.3",
+  "creationInfo": {
+    "created": "2025-08-27T01:56:57Z",
+    "creators": [
+      "Organization: NXP"
+    ],
+    "licenseListVersion": "3.20"
+  },
+  "name": "android-imx_platform_hardware_nxp_wlan-android-16.0.0_1.0.0",
+  "dataLicense": "CC0-1.0",
+  "documentNamespace": "https://nxp.com/spdx/f8397fa1-1260-4904-af41-53ef4b942656",
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-package-f8397fa1-1260-4904-af41-53ef4b942656",
+      "name": "android-imx_platform_hardware_nxp_wlan",
+      "versionInfo": "android-16.0.0_1.0.0",
+      "licenseConcluded": "(Apache-2.0)",
+      "licenseDeclared": "(Apache-2.0)",
+      "downloadLocation": "https://github.com/nxp-imx-android/android-imx_platform_hardware_nxp_wlan",
+      "originator": "Organization: android-imx_platform_hardware_nxp_wlan",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-68385a84-6192-4c8a-a82e-054d989fdf3d",
+      "name": "Android - platform - hardware - broadcom - wlan",
+      "versionInfo": "android-16.0.0_r1",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "NOASSERTION",
+      "homepage": "https://android.googlesource.com/platform/hardware/broadcom/wlan",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: Android - platform - hardware - broadcom - wlan",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-0d8c1b79-7966-4571-b8e1-56b29a9b34f9",
+      "name": "platform-external-mockftpserver",
+      "versionInfo": "android-16.0.0_r1",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "homepage": "https://android.googlesource.com/platform/external/mockftpserver",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: platform-external-mockftpserver",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-package-f8397fa1-1260-4904-af41-53ef4b942656"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-f8397fa1-1260-4904-af41-53ef4b942656",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-0d8c1b79-7966-4571-b8e1-56b29a9b34f9"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-f8397fa1-1260-4904-af41-53ef4b942656",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-68385a84-6192-4c8a-a82e-054d989fdf3d"
+    }
+  ]
+}
