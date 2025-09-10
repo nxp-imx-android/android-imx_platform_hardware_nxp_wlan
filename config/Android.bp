@@ -1,0 +1,15 @@
+prebuilt_etc {
+    name: "wpa_supplicant.conf.imx",
+    src: ":wpa_supplicant_conf_gen",
+    filename: "wpa_supplicant.conf",
+    sub_dir: "wifi",
+    vendor: true,
+    enabled: select(soong_config_variable("IMXPLUGIN", "BOARD_PLATFORM"), {
+        "imx8": true,
+        "imx9": true,
+        default: false,
+    }),
+    licenses: [
+        "external_wpa_supplicant_8_license",
+    ],
+}
