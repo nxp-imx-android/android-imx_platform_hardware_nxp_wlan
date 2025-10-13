@@ -76,6 +76,7 @@ bootstrap_go_package {
     pkgPath: "android/soong/hardware/nxp/wlan/wifi_hal",
     deps: [
         "blueprint",
+        "blueprint-proptools",
         "blueprint-pathtools",
         "soong",
         "soong-android",
