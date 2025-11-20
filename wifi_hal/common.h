@@ -62,7 +62,7 @@
 #include <stdarg.h>
 #include "pkt_stats.h"
 
-#define WIFI_HAL_VERSION      "009.022"
+#define WIFI_HAL_VERSION      "009.024"
 
 // some common macros
 #define min(x, y)       ((x) < (y) ? (x) : (y))
@@ -139,6 +139,11 @@ const uint32_t MARVELL_OUI = 0x005043;
 #define NXP_EVENT_FW_RESET_SUCCESS 0x2
 #define NXP_EVENT_FW_RESET_FAILURE 0x3
 #define NXP_EVENT_FW_RESET_START 0x4
+#define NXP_EVENT_PLINK_STATS 0x5  // Vendor event ID for Peer-Link (PLINK) statistics.
+
+#define NL_MSG_HDR_OVERHEAD_LEN		128u
+#define NL_MSG_MAX_LEN                  8192u
+#define NL_MSG_DEFAULT_LEN		(getpagesize() - NL_MSG_HDR_OVERHEAD_LEN)
 
 #if defined(NXP_VHAL_PRIV_CMD)
 /////////////////////////////////////////////
@@ -312,6 +317,7 @@ typedef enum {
     NXP_SUBCMD_SCAN_MAC_OUI           = 0x0007,
     NXP_SUBCMD_SET_PACKET_FILTER      = 0x0011,
     NXP_SUBCMD_GET_PACKET_FILTER_CAPA = 0x0012,
+    NXP_SUBCMD_READ_PACKET_FILTER_DATA     = 0x0013,
     NXP_SUBCMD_CONFIGURE_ND_OFFLOAD   = 0x0100,
 
     /* define all GScan related commands between 0x1000 and 0x10FF */
@@ -393,7 +399,10 @@ typedef enum {
     NXP_SUBCMD_NAN_DATA_REQ_INITOR,
     NXP_SUBCMD_NAN_DATA_INDI_RESP,
     NXP_SUBCMD_NAN_DATA_END,
-    
+
+    /* Get Usable Channels */
+    NXP_SUBCMD_GET_USABLE_CHANNELS = 0x1950,
+
     /* This is reserved for future usage */
 } ANDROID_VENDOR_SUB_COMMAND;
 

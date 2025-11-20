@@ -97,7 +97,7 @@ wifi_error wifi_start_rssi_monitoring(wifi_request_id id, wifi_interface_handle 
                                            s8 min_rssi, wifi_rssi_event_handler eh);
 wifi_error wifi_stop_rssi_monitoring(wifi_request_id id, wifi_interface_handle iface);
 
-
+static wifi_error wifi_read_packet_filter(wifi_interface_handle handle, u32 src_offset, u8 *host_dst, u32 length);
 #if defined(NXP_VHAL_PRIV_CMD)
 /** Device name */
 char    intf_name[IFNAMSIZ + 1];
@@ -122,6 +122,8 @@ wifi_error wifi_get_wake_reason_stats(wifi_interface_handle iface,
                                             WLAN_DRIVER_WAKE_REASON_CNT *wifi_wake_reason_cnt);
 wifi_error wifi_get_valid_channels(wifi_interface_handle handle, int band, int max_channels, 
                                         wifi_channel *channels, int *num_channels);
+static wifi_error wifi_get_usable_channels(wifi_handle handle, u32 band_mask, u32 iface_mode_mask,
+		u32 filter_mask, u32 max_size, u32* size, wifi_usable_channel* channels);
 
 typedef enum wifi_attr {
     NXP_ATTR_WIFI_COMMON_INVALID = 0,
@@ -155,6 +157,17 @@ enum wifi_rssi_monitor_attr {
     NXP_ATTR_RSSI_MONITOR_AFTER_LAST - 1,
 };
 
+enum wifi_usable_channel_attributes {
+    NXP_ATTR_USABLE_CHANNEL_INVALID = 0,
+    NXP_ATTR_USABLE_CHANNEL_BAND = 1,
+    NXP_ATTR_USABLE_CHANNEL_IFACE = 2,
+    NXP_ATTR_USABLE_CHANNEL_FILTER = 3,
+    NXP_ATTR_USABLE_CHANNEL_MAX_SIZE = 4,
+    NXP_ATTR_USABLE_CHANNEL_SIZE = 5,
+    NXP_ATTR_USABLE_CHANNEL_LIST = 6,
+    NXP_ATTR_USABLE_CHANNEL_MAX,
+};
+
 enum wifi_attr_nd_offload
 {
     NXP_WIFI_ATTR_ND_OFFLOAD_INVALID = 0,
@@ -172,8 +185,10 @@ enum wifi_attr_packet_filter
     NXP_ATTR_PACKET_FILTER_TOTAL_LENGTH,
     NXP_ATTR_PACKET_FILTER_PROGRAM,
     NXP_ATTR_PACKET_FILTER_VERSION,
+    NXP_ATTR_PACKET_FILTER_DATA,
     NXP_ATTR_PACKET_FILTER_MAX_LEN,
-    NXP_ATTR_PACKET_FILTER_MAX,
+    __NXP_ATTR_PACKET_FILTER_AFTER_LAST,
+    NXP_ATTR_PACKET_FILTER_MAX = __NXP_ATTR_PACKET_FILTER_AFTER_LAST -1,
 };
 
 #if (SUPPORT_FW_RELOAD == true)
@@ -273,6 +288,7 @@ wifi_error init_wifi_vendor_hal_func_table(wifi_hal_fn *fn)
 #endif
     fn->wifi_clear_link_stats = wifi_clear_link_stats;
     fn->wifi_get_valid_channels = wifi_get_valid_channels;
+    fn->wifi_get_usable_channels = wifi_get_usable_channels;
     fn->wifi_rtt_range_request = wifi_rtt_range_request;
     fn->wifi_rtt_range_cancel = wifi_rtt_range_cancel;
     fn->wifi_get_rtt_capabilities = wifi_get_rtt_capabilities;
@@ -322,6 +338,7 @@ wifi_error init_wifi_vendor_hal_func_table(wifi_hal_fn *fn)
     fn->wifi_nan_data_indication_response = nan_data_indication_response;
     fn->wifi_nan_data_end = nan_data_end;
     fn->wifi_set_packet_filter = wifi_set_packet_filter;
+    fn->wifi_read_packet_filter = wifi_read_packet_filter;
     fn->wifi_get_packet_filter_capabilities = wifi_get_packet_filter_capabilities;
     fn->wifi_get_roaming_capabilities = wifi_get_roaming_capabilities;
     fn->wifi_enable_firmware_roaming = wifi_enable_firmware_roaming;
@@ -630,6 +647,26 @@ int generate_dump_files(char * dumpdir)
     return 0;
 }
 
+/*
+ * handle_plink_event() - Handle PLINK statistics vendor event.
+ * @msg: Netlink message containing vendor-specific data.
+ * @arg: Optional context (unused).
+ *
+ * Current behavior:
+ *   Logs that the PLINK event was received.
+ *   (Placeholder: Add the logic based on Plink event)
+ */
+
+int handle_plink_event(struct nl_msg *msg, void *arg)
+{
+
+    ALOGD("Wifi driver plink  event received\n");
+	/* Need to add further code/logic to handle the plinkstats data as per
+	 * Vendor requirement */
+    return 0;
+}
+
+
 int handle_dump_done_event(struct nl_msg *msg, void *arg)
 {
     int rand_num;
@@ -777,6 +814,10 @@ wifi_error wifi_initialize(wifi_handle *handle)
 
     wifi_register_vendor_handler(*handle,
            MARVELL_OUI, NXP_EVENT_DUMP_DONE, &handle_dump_done_event,  NULL);
+
+	//Register PLINK statistics vendor event handler.
+	wifi_register_vendor_handler(*handle,
+		MARVELL_OUI,NXP_EVENT_PLINK_STATS, &handle_plink_event,  NULL);
 
     wifi_register_vendor_handler(*handle,
            MARVELL_OUI, NXP_EVENT_FW_RESET_SUCCESS, &handle_fw_reset_success_event,  NULL);
@@ -1563,6 +1604,82 @@ public:
 };
 
 
+class ReadPacketFilterDataCommand : public WifiCommand {
+ private:
+  // Keep API surface; offset not used with Google APF read
+  u32 mSrcOffset;
+  u8 *mHostDst;
+  u32 mLength;
+ public:
+  ReadPacketFilterDataCommand(wifi_interface_handle handle,
+                              u32 src_offset, u8 *host_dst, u32 length)
+      : WifiCommand("ReadPacketFilterDataCommand", handle, 0),
+ 
+
+        mSrcOffset(src_offset),
+        mHostDst(host_dst),
+        mLength(length) {}
+  int createSetupRequest(WifiRequest &request) {
+    int ret = request.create(MARVELL_OUI, NXP_SUBCMD_READ_PACKET_FILTER_DATA);
+    if (ret < 0) {
+      ALOGE("Can't create APF read message - %d", ret);
+      return ret;
+    }
+    struct nlattr *data = request.attr_start(NL80211_ATTR_VENDOR_DATA);
+    request.attr_end(data);
+    return WIFI_SUCCESS;
+  }
+  int start() {
+    WifiRequest request(familyId(), ifaceId());
+    int result = createSetupRequest(request);
+    if (result != WIFI_SUCCESS) {
+      return result;
+    }
+    result = requestResponse(request);
+    if (result < 0) {
+      ALOGE("%s: requestResponse() error: %d", __FUNCTION__, result);
+      if (result == -ENOTSUP) return WIFI_ERROR_NOT_SUPPORTED;
+      return result;
+    }
+    return WIFI_SUCCESS;
+  }
+  int handleResponse(WifiEvent &reply) override {
+    struct nlattr *vendor_data = reply.get_attribute(NL80211_ATTR_VENDOR_DATA);
+    if (!vendor_data) {
+      ALOGE("APF read: no vendor data; ignoring");
+      return NL_SKIP;
+    }
+    // Parse APF response like the working HAL: PROGRAM + PROGRAM_LEN
+    for (nl_iterator it(vendor_data); it.has_next(); it.next()) {
+      if (it.get_type() == NXP_ATTR_PACKET_FILTER_PROGRAM) {
+        u8 *buf = (u8 *)it.get_data();
+        // Copy min(requested, provided) to avoid overflow
+
+        int data_len = it.get_len();
+        int copy_len = (data_len < (int)mLength) ? data_len : (int)mLength;
+
+        memcpy(mHostDst, buf, copy_len);
+      } else if (it.get_type() == NXP_ATTR_PACKET_FILTER_MAX_LEN) {
+        int apf_len = it.get_u32();
+      } else {
+        // Ignore other attributes
+      }
+    }
+    return NL_OK;
+  }  
+};
+
+wifi_error wifi_read_packet_filter(wifi_interface_handle handle, u32 src_offset, u8 *host_dst, u32 length) {
+
+    if (host_dst == NULL || length == 0) {
+        ALOGE("Error! Invalid arguments");
+        return WIFI_ERROR_INVALID_ARGS;
+    }
+    // Stack allocation avoids new/delete and incomplete-type issues
+    ReadPacketFilterDataCommand cmd(handle, src_offset, host_dst, length);
+    int ret = cmd.start();
+    return (wifi_error)ret;
+}
 class SetPacketFilterCommand : public WifiCommand {
 private:
     u32 mLen;
@@ -1577,27 +1694,60 @@ public:
         mLen = len;
     }
 
-    virtual int create() {
-        int ret = 0;
-        ret = mMsg.create(MARVELL_OUI, NXP_SUBCMD_SET_PACKET_FILTER);
-        if(ret < 0){
-            ALOGE("Can't create message to send to driver - %d", ret);
-            return ret;
-        }
-        nlattr *data = mMsg.attr_start(NL80211_ATTR_VENDOR_DATA);
-        ret = mMsg.put_u32(NXP_ATTR_PACKET_FILTER_TOTAL_LENGTH, mLen);
-        if(ret < 0) {
-            ALOGE("Failed to put attribute len");
-            return ret;
-        }
-        ret = mMsg.put_string(NXP_ATTR_PACKET_FILTER_PROGRAM, mProgram);
-        if(ret < 0) {
-            ALOGE("Failed to put attribute program");
-            return ret;
-        }
-        mMsg.attr_end(data);
-        return WIFI_SUCCESS;
+virtual int create() {
+    int ret = 0;
+    nlattr *data = nullptr;
+
+    if (!mProgram) {
+        ALOGE("APF: mProgram is null");
+        return -EINVAL;
     }
+    if (mLen <= 0) {
+        ALOGE("APF: invalid mLen=%d", mLen);
+        return -EINVAL;
+    }
+
+
+    if (mLen > NL_MSG_DEFAULT_LEN) {
+        ret = mMsg.create_custom_len(MARVELL_OUI, NXP_SUBCMD_SET_PACKET_FILTER, NL_MSG_MAX_LEN);
+    } else {
+        ret = mMsg.create(MARVELL_OUI, NXP_SUBCMD_SET_PACKET_FILTER);
+    }
+    if (ret < 0) {
+        ALOGE("APF: create() failed ret=%d (errno=%d)", ret, errno);
+        return ret;
+    }
+
+    data = mMsg.attr_start(NL80211_ATTR_VENDOR_DATA);
+    if (!data) {
+        ALOGE("APF: attr_start(NL80211_ATTR_VENDOR_DATA) failed");
+        return -ENOMEM;
+    }
+
+    // Send total length as U32
+    ret = mMsg.put_u32(NXP_ATTR_PACKET_FILTER_TOTAL_LENGTH, (uint32_t)mLen);
+    if (ret < 0) {
+        ALOGE("APF: put_u32(TOTAL_LENGTH=%d) failed ret=%d (errno=%d)", mLen, ret, errno);
+        goto exit;
+    }
+
+    // Send program as binary blob (NOT string)
+    ret = mMsg.put(NXP_ATTR_PACKET_FILTER_PROGRAM,
+                   const_cast<void*>(static_cast<const void*>(mProgram)),
+                   static_cast<unsigned>(mLen));
+    if (ret < 0) {
+        goto exit;
+    }
+
+exit:
+    mMsg.attr_end(data);
+    if (ret < 0) {
+        ALOGE("APF: create() failed ret=%d", ret);
+        return ret;
+    }
+    return WIFI_SUCCESS;
+}
+
 };
 
 class GetPacketFilterCapaCommand : public WifiCommand {
@@ -1743,6 +1893,93 @@ public:
         }
         memcpy(Channels, (wifi_channel *)nla_data(tb_vendor[NXP_ATTR_VALID_CHANNEL_LIST]), 
                 sizeof(wifi_channel) * (*numChannels));
+        return NL_OK;
+    }
+};
+
+class GetUsableChannels : public WifiCommand
+{
+private:
+    u32 mBandMask;
+    u32 mIfaceModeMask;
+    u32 mFilterMask;
+    u32 mMaxSize;
+    u32 *mSize;
+    wifi_usable_channel *mChannels;
+
+public:
+    GetUsableChannels(wifi_interface_handle handle, u32 band_mask, u32 iface_mode_mask,
+            u32 filter_mask, u32 max_size, u32 *size, wifi_usable_channel *channels)
+        : WifiCommand("GetUsableChannels", handle, 0)
+    {
+        mBandMask = band_mask;
+        mIfaceModeMask = iface_mode_mask;
+        mFilterMask = filter_mask;
+        mMaxSize = max_size;
+        mSize = size;
+        mChannels = channels;
+        memset(mChannels, 0, sizeof(wifi_usable_channel) * mMaxSize);
+    }
+
+    virtual int create() {
+        int ret = 0;
+        ret = mMsg.create(MARVELL_OUI, NXP_SUBCMD_GET_USABLE_CHANNELS);
+        if (ret < 0) {
+            ALOGE("Failed to create message to get usable channels - %d", ret);
+            return ret;
+        }
+        nlattr *data = mMsg.attr_start(NL80211_ATTR_VENDOR_DATA);
+        ret = mMsg.put_u32(NXP_ATTR_USABLE_CHANNEL_BAND, mBandMask);
+        if (ret < 0) {
+            ALOGE("Failed to put usable channel band mask, ret = %d", ret);
+            return ret;
+        }
+        ret = mMsg.put_u32(NXP_ATTR_USABLE_CHANNEL_IFACE, mIfaceModeMask);
+        if (ret < 0) {
+            ALOGE("Failed to put usable channel iface mode, ret = %d", ret);
+            return ret;
+        }
+        ret = mMsg.put_u32(NXP_ATTR_USABLE_CHANNEL_FILTER, mFilterMask);
+        if (ret < 0) {
+            ALOGE("Failed to put usable channel filter, ret = %d", ret);
+            return ret;
+        }
+        ret = mMsg.put_u32(NXP_ATTR_USABLE_CHANNEL_MAX_SIZE, mMaxSize);
+        if (ret < 0) {
+            ALOGE("Failed to put usable channel max size, ret = %d", ret);
+            return ret;
+        }
+        mMsg.attr_end(data);
+        return WIFI_SUCCESS;
+
+    }
+
+    virtual int handleResponse(WifiEvent& reply) {
+        if (reply.get_cmd() != NL80211_CMD_VENDOR) {
+            ALOGE("Ignoring reply with cmd = %d", reply.get_cmd());
+            return NL_SKIP;
+        }
+        nlattr *vendor_data = (nlattr *)reply.get_data(NL80211_ATTR_VENDOR_DATA);
+        int len = reply.get_vendor_data_len();
+        if (vendor_data == NULL || len == 0) {
+            ALOGE("Error! No data in command response");
+            return NL_SKIP;
+        }
+        struct nlattr *tb_vendor[NXP_ATTR_USABLE_CHANNEL_MAX + 1];
+        nla_parse(tb_vendor, NXP_ATTR_USABLE_CHANNEL_MAX, vendor_data, len, NULL);
+        if (!tb_vendor[NXP_ATTR_USABLE_CHANNEL_SIZE]) {
+            ALOGE("NXP_ATTR_USABLE_CHANNEL_SIZE not found");
+            return WIFI_ERROR_INVALID_ARGS;
+        }
+        *mSize = nla_get_u32(tb_vendor[NXP_ATTR_USABLE_CHANNEL_SIZE]);
+
+	ALOGD("usable channels count: %d", *mSize);
+        if (!tb_vendor[NXP_ATTR_USABLE_CHANNEL_LIST]) {
+            ALOGE("NXP_ATTR_USABLE_CHANNEL_LIST not found");
+            return WIFI_ERROR_INVALID_ARGS;
+        }
+        memcpy(mChannels, nla_data(tb_vendor[NXP_ATTR_USABLE_CHANNEL_LIST]), sizeof(wifi_usable_channel) * (*mSize));
+	hexdump(mChannels, sizeof(wifi_usable_channel) * (*mSize));
         return NL_OK;
     }
 };
@@ -1948,8 +2185,29 @@ wifi_error wifi_get_ifaces(wifi_handle handle, int *num, wifi_interface_handle *
 wifi_error wifi_get_iface_name(wifi_interface_handle handle, char *name, size_t size)
 {
     interface_info *info = (interface_info *)handle;
-    strcpy(name, info->name);
+    strncpy(name, info->name, (IFNAMSIZ));
+    name[IFNAMSIZ - 1] = '\0';
     return WIFI_SUCCESS;
+}
+
+wifi_interface_handle wifi_get_wlan_interface(wifi_handle info, wifi_interface_handle *ifaceHandles, int numIfaceHandles)
+{
+    char buf[IFNAMSIZ];
+    wifi_interface_handle wlan0Handle;
+    wifi_error res = wifi_get_ifaces((wifi_handle)info, &numIfaceHandles, &ifaceHandles);
+    if (res < 0) {
+        return NULL;
+    }
+    for (int i = 0; i < numIfaceHandles; i++) {
+        if (wifi_get_iface_name(ifaceHandles[i], buf, sizeof(buf)) == WIFI_SUCCESS) {
+            if (strncmp(buf, "wlan0", 5) == 0) {
+                ALOGI("found interface %s\n", buf);
+                wlan0Handle = ifaceHandles[i];
+                return wlan0Handle;
+            }
+        }
+    }
+    return NULL;
 }
 
 wifi_error wifi_get_supported_feature_set(wifi_interface_handle handle, feature_set *set)
@@ -2063,6 +2321,29 @@ wifi_error wifi_get_valid_channels(wifi_interface_handle handle,
     }
     GetValidChannels ValidChannels(handle, band, max_channels, channels, num_channels);
     ret = ValidChannels.requestResponse();
+    return (wifi_error) ret;
+}
+
+wifi_error wifi_get_usable_channels(wifi_handle handle, u32 band_mask, u32 iface_mode_mask,
+        u32 filter_mask, u32 max_size, u32 *size, wifi_usable_channel *channels)
+{
+    int numIfaceHandles = 0;
+    wifi_interface_handle *ifaceHandles = NULL;
+    wifi_interface_handle wlan0Handle;
+    int ret = 0;
+
+    ALOGD("wifi_get_usable_channels: band_mask: %d, iface_mode_mask: %d, filter_mask: %d, max_size: %d",
+	band_mask, iface_mode_mask, filter_mask, max_size);
+    if (!max_size || channels == NULL) {
+        ALOGE("Error! max_size is zero or input channels is NULL");
+        return WIFI_ERROR_INVALID_ARGS;
+    }
+
+    wlan0Handle = wifi_get_wlan_interface((wifi_handle)handle, ifaceHandles, numIfaceHandles);
+
+    GetUsableChannels UsableChannels(wlan0Handle, band_mask, iface_mode_mask, filter_mask, max_size,
+        size, channels);
+    ret = UsableChannels.requestResponse();
     return (wifi_error) ret;
 }
 

@@ -4,6 +4,14 @@ HAL code can support Android Q,R,S.
 
 ChangeLog
 
+2025-October-28 - v009.023
+* Add support in VHAL to handle PLINK statistics vendor event, replacing
+  NL socket-based delivery due to production permission constraints.
+
+* Implement wifi_get_usable_channels() API in VHAL to provide usable channel
+  list for SoftAP capability updates, improving dual AP support.
+
+
 2024-October-01 - v009.017
  * Add Netlink vendor command send/recv support
    It sends netlink vendor command in format:
