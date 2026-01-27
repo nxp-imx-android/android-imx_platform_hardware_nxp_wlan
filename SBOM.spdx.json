@@ -2,13 +2,13 @@
   "SPDXID": "SPDXRef-DOCUMENT",
   "spdxVersion": "SPDX-2.3",
   "creationInfo": {
-    "created": "2025-11-18T05:12:33Z",
+    "created": "2026-01-26T06:35:14Z",
     "creators": [
       "Organization: NXP"
     ],
-    "licenseListVersion": "3.20"
+    "licenseListVersion": "3.26"
   },
-  "name": "android-imx_platform_hardware_nxp_wlan-android-16.0.0_1.2.0",
+  "name": "android-imx_platform_hardware_nxp_wlan-android-16.0.0_1.4.0",
   "dataLicense": "CC0-1.0",
   "documentNamespace": "https://nxp.com/spdx/b159758f-501c-4bec-b020-eb766c5f0f0d",
   "packages": [
@@ -40,7 +40,7 @@
     {
       "SPDXID": "SPDXRef-package-b159758f-501c-4bec-b020-eb766c5f0f0d",
       "name": "android-imx_platform_hardware_nxp_wlan",
-      "versionInfo": "android-16.0.0_1.2.0",
+      "versionInfo": "android-16.0.0_1.4.0",
       "licenseConcluded": "(Apache-2.0)",
       "licenseDeclared": "(Apache-2.0)",
       "downloadLocation": "https://github.com/nxp-imx-android/android-imx_platform_hardware_nxp_wlan",
