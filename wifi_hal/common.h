@@ -62,7 +62,10 @@
 #include <stdarg.h>
 #include "pkt_stats.h"
 
-#define WIFI_HAL_VERSION      "009.024"
+#define WIFI_HAL_VERSION      "009.025"
+
+// This is used for VHAL <-> Driver backward/forward compatibility check
+#define WIFI_HAL_INTERFACE_VERSION 2
 
 // some common macros
 #define min(x, y)       ((x) < (y) ? (x) : (y))
@@ -402,6 +405,8 @@ typedef enum {
 
     /* Get Usable Channels */
     NXP_SUBCMD_GET_USABLE_CHANNELS = 0x1950,
+    /* Get Driver interface version */
+   NXP_SUBCMD_GET_DRIVER_INTERFACE_VERSION = 0x1951,
 
     /* This is reserved for future usage */
 } ANDROID_VENDOR_SUB_COMMAND;
@@ -474,6 +479,8 @@ typedef struct {
     interface_info **interfaces;                    // array of interfaces
     int num_interfaces;                             // number of interfaces
     WLAN_DRIVER_WAKE_REASON_CNT *wifi_wake_reason_cnt;
+    u8 hal_interface_version;                      //wifi hal interface version
+    u8 driver_interface_version;                   // driver interface version
 } hal_info;
 
 //#define PNO_SSID_FOUND  0x1

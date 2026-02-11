@@ -88,6 +88,7 @@ static int internal_valid_message_handler(nl_msg *msg, void *arg);
 static int wifi_get_multicast_id(wifi_handle handle, const char *name, const char *group);
 static int wifi_add_membership(wifi_handle handle, const char *group);
 static wifi_error wifi_init_interfaces(wifi_handle handle);
+wifi_error wifi_get_driver_interface_version(hal_info *info);
 #if defined(NXP_VHAL_PRIV_CMD)
 static int process_ch_load_results(int sockfd, wifi_ch_load *ch_stats);
 static int uap_ioctl(u8 * cmd, u16 * size, u16 buf_size);
@@ -166,6 +167,13 @@ enum wifi_usable_channel_attributes {
     NXP_ATTR_USABLE_CHANNEL_SIZE = 5,
     NXP_ATTR_USABLE_CHANNEL_LIST = 6,
     NXP_ATTR_USABLE_CHANNEL_MAX,
+};
+
+enum wifi_hal_interface_version_attributes {
+    NXP_ATTR_INTERFACE_VERSION_INVALID = 0,
+    NXP_ATTR_VHAL_INTERFACE_VERSION = 1,
+    NXP_ATTR_DRIVER_INTERFACE_VERSION = 2,
+    NXP_ATTR_INTERFACE_VERSION_MAX,
 };
 
 enum wifi_attr_nd_offload
@@ -798,6 +806,9 @@ wifi_error wifi_initialize(wifi_handle *handle)
         ret = WIFI_ERROR_UNKNOWN;
         goto exit;
     }
+
+    //Get Driver interface version for vhal <-> driver compatibility check
+    ret = wifi_get_driver_interface_version(info);
 
     ret = wifi_start_wake_reason_cnt(info);
     if (ret != WIFI_SUCCESS) {
@@ -1511,7 +1522,15 @@ public:
             ALOGE("NXP_ATTR_SUPPORTED_FEATURE_SET not found");
             return WIFI_ERROR_INVALID_ARGS;
         }
-        *featureSet = nla_get_u32(tb_vendor[NXP_ATTR_SUPPORTED_FEATURE_SET]);
+        hal_info *info = mInfo;
+        if (info->driver_interface_version == 2) {
+            *featureSet = nla_get_u64(tb_vendor[NXP_ATTR_SUPPORTED_FEATURE_SET]);
+            ALOGD("supported feature set received from driver : %lx", *featureSet);
+        } else {
+            *featureSet = nla_get_u32(tb_vendor[NXP_ATTR_SUPPORTED_FEATURE_SET]);
+             ALOGD("supported feature set received from driver : %lx", *featureSet);
+        }
+
         return NL_OK;
     }
 };
@@ -1984,6 +2003,61 @@ public:
     }
 };
 
+class GetDriverInterfaceVersion : public WifiCommand
+{
+public:
+    GetDriverInterfaceVersion(wifi_interface_handle handle)
+        : WifiCommand("GetDriverInterfaceVersion", handle, 0)
+    {
+        mInfo = getHalInfo(handle);
+    }
+
+    virtual int create() {
+        int ret = 0;
+        ret = mMsg.create(MARVELL_OUI, NXP_SUBCMD_GET_DRIVER_INTERFACE_VERSION);
+        if (ret < 0) {
+            ALOGE("Failed to create message to get driver interface version - %d", ret);
+            return ret;
+        }
+        nlattr *data = mMsg.attr_start(NL80211_ATTR_VENDOR_DATA);
+        ret = mMsg.put_u8(NXP_ATTR_VHAL_INTERFACE_VERSION, mInfo->hal_interface_version);
+        if (ret < 0) {
+            ALOGE("Failed to put vhal interface version, ret = %d", ret);
+            return ret;
+        }
+        mMsg.attr_end(data);
+        return WIFI_SUCCESS;
+    }
+
+    virtual int handleResponse(WifiEvent& reply) {
+        if (reply.get_cmd() != NL80211_CMD_VENDOR) {
+            ALOGE("Ignoring reply with cmd = %d", reply.get_cmd());
+            return NL_SKIP;
+        }
+        nlattr *vendor_data = (nlattr *)reply.get_data(NL80211_ATTR_VENDOR_DATA);
+        int len = reply.get_vendor_data_len();
+        if (vendor_data == NULL || len == 0) {
+            ALOGE("Error! No data in command response");
+            return NL_SKIP;
+        }
+        struct nlattr *tb_vendor[NXP_ATTR_INTERFACE_VERSION_MAX + 1];
+        nla_parse(tb_vendor, NXP_ATTR_INTERFACE_VERSION_MAX, vendor_data, len, NULL);
+        if (!tb_vendor[NXP_ATTR_DRIVER_INTERFACE_VERSION]) {
+            ALOGE("NXP_ATTR_DRIVER_INTERFACE_VERSION not found");
+            return WIFI_ERROR_INVALID_ARGS;
+        }
+        mInfo->driver_interface_version = nla_get_u8(tb_vendor[NXP_ATTR_DRIVER_INTERFACE_VERSION]);
+
+	ALOGV("Driver interface version: %d", mInfo->driver_interface_version);
+
+        if (mInfo->hal_interface_version != mInfo->driver_interface_version) {
+            ALOGW("wifi_hal interface version %d differs from driver interface version %d",
+                 mInfo->hal_interface_version, mInfo->driver_interface_version);
+	}
+        return NL_OK;
+    }
+};
+
 static int wifi_get_multicast_id(wifi_handle handle, const char *name, const char *group)
 {
     GetMulticastIdCommand cmd(handle, name, group);
@@ -2345,6 +2419,27 @@ wifi_error wifi_get_usable_channels(wifi_handle handle, u32 band_mask, u32 iface
         size, channels);
     ret = UsableChannels.requestResponse();
     return (wifi_error) ret;
+}
+
+wifi_error wifi_get_driver_interface_version(hal_info *info)
+{
+    int numIfaceHandles = 0;
+    wifi_interface_handle *ifaceHandles = NULL;
+    wifi_interface_handle wlan0Handle;
+    int ret = 0;
+
+    info->hal_interface_version = WIFI_HAL_INTERFACE_VERSION;
+    wlan0Handle = wifi_get_wlan_interface((wifi_handle)info, ifaceHandles, numIfaceHandles);
+
+    GetDriverInterfaceVersion InterfaceVersion(wlan0Handle);
+    ret = InterfaceVersion.requestResponse();
+    if (ret != WIFI_SUCCESS) {
+        ALOGE("Failed to get driver iterface version, ret: %d", ret);
+        info->driver_interface_version = 0;
+    }
+    ALOGI("wifi_get_driver_interface_version: wifi_hal_interface_version: %d, "
+       "driver_interface_version: %d", info->hal_interface_version, info->driver_interface_version);
+    return (wifi_error)ret;
 }
 
 #if defined(NXP_VHAL_PRIV_CMD)
