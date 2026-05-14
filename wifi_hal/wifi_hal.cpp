@@ -1522,8 +1522,7 @@ public:
             ALOGE("NXP_ATTR_SUPPORTED_FEATURE_SET not found");
             return WIFI_ERROR_INVALID_ARGS;
         }
-        hal_info *info = mInfo;
-        if (info->driver_interface_version == 2) {
+        if (is_driver_interface_version_atleast(mInfo, 2)) {
             *featureSet = nla_get_u64(tb_vendor[NXP_ATTR_SUPPORTED_FEATURE_SET]);
             ALOGD("supported feature set received from driver : %lx", *featureSet);
         } else {

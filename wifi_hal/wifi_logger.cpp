@@ -572,7 +572,12 @@ public:
                 if ((ftypetx != FRAME_TYPE_ETHERNET_II) && (ftypetx != FRAME_TYPE_80211_MGMT)) {
                      info->pkt_fate_stats->tx_fate_stats[info->pkt_fate_stats->n_tx_stats_collected].frame_inf.payload_type = FRAME_TYPE_UNKNOWN;
                 }
-                info->pkt_fate_stats->n_tx_stats_collected ++;
+
+                info->pkt_fate_stats->n_tx_stats_collected++;
+                if (info->pkt_fate_stats->tx_buff_wrapped == false &&
+                    info->pkt_fate_stats->n_tx_stats_collected == MAX_FATE_LOG_LEN) {
+                    info->pkt_fate_stats->tx_buff_wrapped = true;
+                }
                 info->pkt_fate_stats->n_tx_stats_collected %= MAX_FATE_LOG_LEN;
             }
         }
@@ -600,7 +605,12 @@ public:
                 if ((ftyperx != FRAME_TYPE_ETHERNET_II) && (ftyperx != FRAME_TYPE_80211_MGMT)) {
                      info->pkt_fate_stats->rx_fate_stats[info->pkt_fate_stats->n_rx_stats_collected].frame_inf.payload_type = FRAME_TYPE_UNKNOWN;
                 }
-                info->pkt_fate_stats->n_rx_stats_collected ++;
+
+                info->pkt_fate_stats->n_rx_stats_collected++;
+                if (info->pkt_fate_stats->rx_buff_wrapped == false &&
+                    info->pkt_fate_stats->n_rx_stats_collected == MAX_FATE_LOG_LEN) {
+                    info->pkt_fate_stats->rx_buff_wrapped = true;
+                }
                 info->pkt_fate_stats->n_rx_stats_collected %= MAX_FATE_LOG_LEN; 
             }
         }
@@ -1367,7 +1377,7 @@ wifi_error wifi_get_tx_pkt_fates(wifi_interface_handle iface,
     wifi_handle wifiHandle = getWifiHandle(iface);
     hal_info *info = getHalInfo(wifiHandle);
     wifi_tx_report_i *tx_fate_stats;
-    size_t i;
+    size_t i, start_index, actual_index;
 
     if (info->fate_monitoring_enabled != true) {
         ALOGE("Packet monitoring is not yet triggered");
@@ -1377,33 +1387,41 @@ wifi_error wifi_get_tx_pkt_fates(wifi_interface_handle iface,
 
     tx_fate_stats = &info->pkt_fate_stats->tx_fate_stats[0];
 
-    *n_provided_fates = min(n_requested_fates,
+    if (info->pkt_fate_stats->tx_buff_wrapped == false) {
+        *n_provided_fates = min(n_requested_fates,
                             info->pkt_fate_stats->n_tx_stats_collected);
+	start_index = 0;
+    } else {
+        //circular buffer overwritten
+        *n_provided_fates = min(n_requested_fates, MAX_FATE_LOG_LEN);
+	start_index = info->pkt_fate_stats->n_tx_stats_collected;
+    }
 
     for (i=0; i < *n_provided_fates; i++) {
+	actual_index = (start_index + i) % MAX_FATE_LOG_LEN;
         memcpy(tx_report_bufs[i].md5_prefix,
-                    tx_fate_stats[i].md5_prefix, MD5_PREFIX_LEN);
-        tx_report_bufs[i].fate = tx_fate_stats[i].fate;
+                    tx_fate_stats[actual_index].md5_prefix, MD5_PREFIX_LEN);
+        tx_report_bufs[i].fate = tx_fate_stats[actual_index].fate;
         tx_report_bufs[i].frame_inf.payload_type =
-            tx_fate_stats[i].frame_inf.payload_type;
+            tx_fate_stats[actual_index].frame_inf.payload_type;
         tx_report_bufs[i].frame_inf.driver_timestamp_usec =
-            tx_fate_stats[i].frame_inf.driver_timestamp_usec;
+            tx_fate_stats[actual_index].frame_inf.driver_timestamp_usec;
         tx_report_bufs[i].frame_inf.firmware_timestamp_usec =
-            tx_fate_stats[i].frame_inf.firmware_timestamp_usec;
+            tx_fate_stats[actual_index].frame_inf.firmware_timestamp_usec;
         tx_report_bufs[i].frame_inf.frame_len =
-            tx_fate_stats[i].frame_inf.frame_len;
+            tx_fate_stats[actual_index].frame_inf.frame_len;
 
         if (tx_report_bufs[i].frame_inf.payload_type == FRAME_TYPE_ETHERNET_II)
             memcpy(tx_report_bufs[i].frame_inf.frame_content.ethernet_ii_bytes,
-                   tx_fate_stats[i].frame_inf.frame_content,
-                   min(tx_fate_stats[i].frame_inf.frame_len,
+                   tx_fate_stats[actual_index].frame_inf.frame_content,
+                   min(tx_fate_stats[actual_index].frame_inf.frame_len,
                        MAX_FRAME_LEN_ETHERNET));
         else if (tx_report_bufs[i].frame_inf.payload_type ==
                                                          FRAME_TYPE_80211_MGMT)
             memcpy(
                 tx_report_bufs[i].frame_inf.frame_content.ieee_80211_mgmt_bytes,
-                tx_fate_stats[i].frame_inf.frame_content,
-                min(tx_fate_stats[i].frame_inf.frame_len,
+                tx_fate_stats[actual_index].frame_inf.frame_content,
+                min(tx_fate_stats[actual_index].frame_inf.frame_len,
                     MAX_FRAME_LEN_80211_MGMT));
         else
             /* Currently framework is interested only two types(
@@ -1425,7 +1443,7 @@ wifi_error wifi_get_rx_pkt_fates(wifi_interface_handle iface,
     wifi_handle wifiHandle = getWifiHandle(iface);
     hal_info *info = getHalInfo(wifiHandle);
     wifi_rx_report_i *rx_fate_stats;
-    size_t i;
+    size_t i, start_index, actual_index;
 
     if (info->fate_monitoring_enabled != true) {
         ALOGE("Packet monitoring is not yet triggered");
@@ -1435,33 +1453,41 @@ wifi_error wifi_get_rx_pkt_fates(wifi_interface_handle iface,
 
     rx_fate_stats = &info->pkt_fate_stats->rx_fate_stats[0];
 
-    *n_provided_fates = min(n_requested_fates,
+    if (info->pkt_fate_stats->rx_buff_wrapped == false) {
+        *n_provided_fates = min(n_requested_fates,
                             info->pkt_fate_stats->n_rx_stats_collected);
+	start_index = 0;
+    } else {
+        //circular buffer overwritten
+        *n_provided_fates = min(n_requested_fates, MAX_FATE_LOG_LEN);
+	start_index = info->pkt_fate_stats->n_rx_stats_collected;
+    }
 
     for (i=0; i < *n_provided_fates; i++) {
+	actual_index = (start_index + i) % MAX_FATE_LOG_LEN;
         memcpy(rx_report_bufs[i].md5_prefix,
-                    rx_fate_stats[i].md5_prefix, MD5_PREFIX_LEN);
-        rx_report_bufs[i].fate = rx_fate_stats[i].fate;
+                    rx_fate_stats[actual_index].md5_prefix, MD5_PREFIX_LEN);
+        rx_report_bufs[i].fate = rx_fate_stats[actual_index].fate;
         rx_report_bufs[i].frame_inf.payload_type =
-            rx_fate_stats[i].frame_inf.payload_type;
+            rx_fate_stats[actual_index].frame_inf.payload_type;
         rx_report_bufs[i].frame_inf.driver_timestamp_usec =
-            rx_fate_stats[i].frame_inf.driver_timestamp_usec;
+            rx_fate_stats[actual_index].frame_inf.driver_timestamp_usec;
         rx_report_bufs[i].frame_inf.firmware_timestamp_usec =
-            rx_fate_stats[i].frame_inf.firmware_timestamp_usec;
+            rx_fate_stats[actual_index].frame_inf.firmware_timestamp_usec;
         rx_report_bufs[i].frame_inf.frame_len =
-            rx_fate_stats[i].frame_inf.frame_len;
+            rx_fate_stats[actual_index].frame_inf.frame_len;
 
         if (rx_report_bufs[i].frame_inf.payload_type == FRAME_TYPE_ETHERNET_II)
             memcpy(rx_report_bufs[i].frame_inf.frame_content.ethernet_ii_bytes,
-                   rx_fate_stats[i].frame_inf.frame_content,
-                   min(rx_fate_stats[i].frame_inf.frame_len,
+                   rx_fate_stats[actual_index].frame_inf.frame_content,
+                   min(rx_fate_stats[actual_index].frame_inf.frame_len,
                    MAX_FRAME_LEN_ETHERNET));
         else if (rx_report_bufs[i].frame_inf.payload_type ==
                                                          FRAME_TYPE_80211_MGMT)
             memcpy(
                 rx_report_bufs[i].frame_inf.frame_content.ieee_80211_mgmt_bytes,
-                rx_fate_stats[i].frame_inf.frame_content,
-                min(rx_fate_stats[i].frame_inf.frame_len,
+                rx_fate_stats[actual_index].frame_inf.frame_content,
+                min(rx_fate_stats[actual_index].frame_inf.frame_len,
                     MAX_FRAME_LEN_80211_MGMT));
         else
             /* Currently framework is interested only two types(

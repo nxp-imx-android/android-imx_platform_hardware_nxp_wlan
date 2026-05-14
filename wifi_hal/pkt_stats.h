@@ -20,7 +20,7 @@
 #ifndef _PKT_STATS_H_
 #define _PKT_STATS_H_
 
-#define MAX_FATE_FRAME_CONTENT 256
+#define MAX_FATE_FRAME_CONTENT 500
 
 typedef struct {
     frame_type payload_type;
@@ -51,8 +51,10 @@ typedef struct {
 typedef struct {
     wifi_tx_report_i tx_fate_stats[MAX_FATE_LOG_LEN];
     size_t n_tx_stats_collected;
+    bool tx_buff_wrapped;  // Used to indicated that circular buffer is wrapped/overwritten
     wifi_rx_report_i rx_fate_stats[MAX_FATE_LOG_LEN];
     size_t n_rx_stats_collected;
+    bool rx_buff_wrapped; // Used to indicate that circular buffer is wrapped/overwitten
 } packet_fate_monitor_info;
 
 #endif

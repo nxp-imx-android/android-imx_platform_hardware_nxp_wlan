@@ -297,6 +297,11 @@ void hexdump(void *buf, byte len)
     }
 }
 
+bool is_driver_interface_version_atleast(hal_info *info, u8 expected_version)
+{
+   return expected_version <= info->driver_interface_version;
+}
+
 #if defined(NXP_VHAL_PRIV_CMD)
 int prepare_buffer(u8 *buffer, char* cmd, u32 num, char *args[])
 {

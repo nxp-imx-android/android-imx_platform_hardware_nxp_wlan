@@ -62,10 +62,24 @@
 #include <stdarg.h>
 #include "pkt_stats.h"
 
-#define WIFI_HAL_VERSION      "009.025"
+#define WIFI_HAL_VERSION      "009.027"
 
-// This is used for VHAL <-> Driver backward/forward compatibility check
-#define WIFI_HAL_INTERFACE_VERSION 2
+/* WIFI_HAL_INTERFACE_VERSION is used for wifi_hal and driver backward/forward
+ * compatibilty check.
+ * During wifi_initialize, wifi_hal sends its interface version(WIFI_HAL_INTERFACE_VERSION)
+ * to driver and requests DRIVER_INTERFACE_VERSION.
+ * These versions are used further to ensure compatibility on both sides.
+ * Note: Interface version update is required only when existing api is been modified
+ *       and VHAL <-> Driver backward compatibility(old VHAL - new driver or vice versa)
+ *       may cause issues.
+ *       Addition of new api support does NOT require Interface version update.
+ * version 1 - Initial version. VHAL has support for interface version framework
+ * version 2 - woal_cfg80211_subcmd_get_supp_feature_set
+ *             ATTR_FEATURE_SET is returned as u64(instead of u32).
+ * version 3 - support for multi link layer stats.
+ *
+ */
+#define WIFI_HAL_INTERFACE_VERSION 3
 
 // some common macros
 #define min(x, y)       ((x) < (y) ? (x) : (y))
@@ -147,6 +161,13 @@ const uint32_t MARVELL_OUI = 0x005043;
 #define NL_MSG_HDR_OVERHEAD_LEN		128u
 #define NL_MSG_MAX_LEN                  8192u
 #define NL_MSG_DEFAULT_LEN		(getpagesize() - NL_MSG_HDR_OVERHEAD_LEN)
+
+#define MAX_NUM_RADIOS                  2
+#define MAX_MLO_LINK                    2
+/* For STA, peer would be only one - AP.*/
+#define NUM_PEER_AP                     1
+#define FULL_MACSTR "%02x:%02x:%02x:%02x:%02x:%02x"
+#define FULL_MAC2STR(a) (a)[0], (a)[1], (a)[2], (a)[3], (a)[4], (a)[5]
 
 #if defined(NXP_VHAL_PRIV_CMD)
 /////////////////////////////////////////////
@@ -534,6 +555,7 @@ extern wifi_error wifi_get_wake_reason_stats(wifi_interface_handle iface,
 void hexdump(void *bytes, byte len);
 void hexs2bin(const u8 *hex, u8 *buf, int len);
 
+bool is_driver_interface_version_atleast(hal_info *info, u8 expected_version);
 #if defined(NXP_VHAL_PRIV_CMD)
 int prepare_buffer(u8 *buffer, char* cmd, u32 num, char *args[]);
 int prepare_host_cmd_buffer(FILE* fp, char *cmd_name, u8 *buf);
