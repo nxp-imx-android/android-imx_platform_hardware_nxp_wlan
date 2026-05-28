@@ -2,31 +2,43 @@
   "SPDXID": "SPDXRef-DOCUMENT",
   "spdxVersion": "SPDX-2.3",
   "creationInfo": {
-    "created": "2026-01-26T06:35:14Z",
+    "created": "2026-05-28T02:48:53Z",
     "creators": [
       "Organization: NXP"
     ],
     "licenseListVersion": "3.26"
   },
-  "name": "android-imx_platform_hardware_nxp_wlan-android-16.0.0_1.4.0",
+  "name": "android-imx_platform_hardware_nxp_wlan-android-16.0.0_2.0.0",
   "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://nxp.com/spdx/b159758f-501c-4bec-b020-eb766c5f0f0d",
+  "documentNamespace": "https://nxp.com/spdx/0641d8b3-9bf5-42f4-9bd3-aec48900c137",
   "packages": [
     {
-      "SPDXID": "SPDXRef-package-0b459ada-0b3c-4fef-929b-b3f0ad3231a9",
-      "name": "platform-external-mockftpserver",
-      "versionInfo": "android-15.0.0_r9",
-      "licenseConcluded": "Apache-2.0",
-      "licenseDeclared": "Apache-2.0",
-      "homepage": "https://android.googlesource.com/platform/external/mockftpserver",
+      "SPDXID": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137",
+      "name": "android-imx_platform_hardware_nxp_wlan",
+      "versionInfo": "android-16.0.0_2.0.0",
+      "licenseConcluded": "(Apache-2.0)",
+      "licenseDeclared": "(Apache-2.0)",
       "downloadLocation": "NOASSERTION",
-      "originator": "Organization: platform-external-mockftpserver",
+      "originator": "Organization: android-imx_platform_hardware_nxp_wlan",
       "supplier": "NOASSERTION",
       "externalRefs": [],
       "filesAnalyzed": false
     },
     {
-      "SPDXID": "SPDXRef-package-6c33fc11-81f7-4d20-838f-7265c7e6dc98",
+      "SPDXID": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137---3a09b184-3bfc-4b00-a99d-30e5efef6c68",
+      "name": "Android - platform - hardware - broadcom - wlan",
+      "versionInfo": "android-16.0.0_r4",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "NOASSERTION",
+      "homepage": "https://android.googlesource.com/platform/hardware/broadcom/wlan",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: Android - platform - hardware - broadcom - wlan",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137---6c33fc11-81f7-4d20-838f-7265c7e6dc98",
       "name": "Android - platform - hardware - libhardware_legacy",
       "versionInfo": "android-15.0.0_r1",
       "licenseConcluded": "Apache-2.0",
@@ -38,40 +50,9 @@
       "filesAnalyzed": false
     },
     {
-      "SPDXID": "SPDXRef-package-b159758f-501c-4bec-b020-eb766c5f0f0d",
-      "name": "android-imx_platform_hardware_nxp_wlan",
-      "versionInfo": "android-16.0.0_1.4.0",
-      "licenseConcluded": "(Apache-2.0)",
-      "licenseDeclared": "(Apache-2.0)",
-      "downloadLocation": "https://github.com/nxp-imx-android/android-imx_platform_hardware_nxp_wlan",
-      "originator": "Organization: android-imx_platform_hardware_nxp_wlan",
-      "supplier": "NOASSERTION",
-      "externalRefs": [],
-      "filesAnalyzed": false
-    },
-    {
-      "SPDXID": "SPDXRef-package-d8c3bc03-4861-4cfe-bc4a-968bb9628519",
-      "name": "Android - platform - hardware - broadcom - wlan",
-      "versionInfo": "android-16.0.0_r1",
-      "licenseConcluded": "Apache-2.0",
-      "licenseDeclared": "NOASSERTION",
-      "homepage": "https://android.googlesource.com/platform/hardware/broadcom/wlan",
-      "downloadLocation": "NOASSERTION",
-      "originator": "Organization: android",
-      "supplier": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "OTHER",
-          "referenceLocator": "efc15007-5bf2-4233-a8ed-f52d97dc7996",
-          "referenceType": "BlackDuck-ComponentOrigin"
-        }
-      ],
-      "filesAnalyzed": false
-    },
-    {
-      "SPDXID": "SPDXRef-package-eab7db08-456d-4fc6-bb76-0d0bbe37f6c3",
+      "SPDXID": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137---25d710b8-7e29-4464-b7a9-7d8aef26bbd8",
       "name": "Android - platform - hardware - qcom - wlan",
-      "versionInfo": "android-15.0.0_r1",
+      "versionInfo": "android-16.0.0_r4",
       "licenseConcluded": "BSD-3-Clause",
       "licenseDeclared": "BSD-3-Clause",
       "homepage": "https://android.googlesource.com/platform/hardware/qcom/wlan",
@@ -80,33 +61,46 @@
       "supplier": "NOASSERTION",
       "externalRefs": [],
       "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137---9c8ce111-663f-4526-8a50-98a59828326e",
+      "name": "platform-external-mockftpserver",
+      "versionInfo": "android-16.0.0_r4",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "homepage": "https://android.googlesource.com/platform/external/mockftpserver",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: platform-external-mockftpserver",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
     }
   ],
   "relationships": [
     {
-      "spdxElementId": "SPDXRef-package-b159758f-501c-4bec-b020-eb766c5f0f0d",
-      "relationshipType": "DYNAMIC_LINK",
-      "relatedSpdxElement": "SPDXRef-package-0b459ada-0b3c-4fef-929b-b3f0ad3231a9"
-    },
-    {
-      "spdxElementId": "SPDXRef-package-b159758f-501c-4bec-b020-eb766c5f0f0d",
-      "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-package-6c33fc11-81f7-4d20-838f-7265c7e6dc98"
-    },
-    {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-package-b159758f-501c-4bec-b020-eb766c5f0f0d"
+      "relatedSpdxElement": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137"
     },
     {
-      "spdxElementId": "SPDXRef-package-b159758f-501c-4bec-b020-eb766c5f0f0d",
+      "spdxElementId": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-package-d8c3bc03-4861-4cfe-bc4a-968bb9628519"
+      "relatedSpdxElement": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137---25d710b8-7e29-4464-b7a9-7d8aef26bbd8"
     },
     {
-      "spdxElementId": "SPDXRef-package-b159758f-501c-4bec-b020-eb766c5f0f0d",
+      "spdxElementId": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-package-eab7db08-456d-4fc6-bb76-0d0bbe37f6c3"
+      "relatedSpdxElement": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137---3a09b184-3bfc-4b00-a99d-30e5efef6c68"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137---6c33fc11-81f7-4d20-838f-7265c7e6dc98"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-0641d8b3-9bf5-42f4-9bd3-aec48900c137---9c8ce111-663f-4526-8a50-98a59828326e"
     }
   ]
 }
