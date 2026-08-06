@@ -40,8 +40,10 @@
 #include "cpp_bindings.h"
 
 static void dump_radio_stat(u32 num_radio, wifi_radio_stat *radio_stat);
+#if PLATFORM_SDK_VERSION >= 34
 static void dump_multi_link_layer_stat(u32 num_radio, wifi_radio_stat *radio_stat,
                                        wifi_iface_ml_stat *ml_stat);
+#endif
 static void dump_link_layer_stat(u32 num_radio, wifi_radio_stat *radio_stat,
                                  wifi_iface_stat *iface_stat);
 typedef enum {
@@ -55,7 +57,9 @@ typedef enum {
     NXP_ATTR_LL_STATS_STOP_REQ,
     NXP_ATTR_LL_STATS_CLEAR_RSP_MASK,
     NXP_ATTR_LL_STATS_STOP_RSP,
+#if PLATFORM_SDK_VERSION >= 34
     NXP_ATTR_LL_STATS_IFACE_ML,
+#endif
 
     /* keep last */
     NXP_ATTR_LL_STATS_AFTER_LAST,
@@ -119,6 +123,7 @@ typedef struct {
    wifi_peer_info_nxp peer_info[];           // per peer statistics
 } wifi_iface_stat_nxp;
 
+#if PLATFORM_SDK_VERSION >= 34
 /* Multi link stats for interface  */
 typedef struct {
     // wifi_interface_handle iface;          // Wifi interface.
@@ -126,6 +131,7 @@ typedef struct {
     int num_links;                        // Number of links.
     wifi_link_stat links[];               // Stats per link.
 } wifi_iface_ml_stat_nxp;
+#endif
 
 class GetLinkStats : public WifiCommand
 {
@@ -156,17 +162,24 @@ public:
         struct nlattr *vendor_data = NULL;
         u32 num_radios = 0;
         wifi_iface_stat *iface_stat = NULL;
+#if PLATFORM_SDK_VERSION >= 34
         wifi_iface_ml_stat *ml_stat = NULL;
+#endif
         wifi_radio_stat *radio_stat = NULL;
         int id = 0, len = 0;
         u32 i = 0;
+#if PLATFORM_SDK_VERSION >= 34
         bool is_ml_stat = false;
+#endif
         wifi_iface_stat_nxp *iface_stat_nxp = NULL;
         u32 iface_len = 0;
         wifi_radio_stat *radio_stat_tmp = NULL;
         u32 radio_stat_len = 0;
         wifi_radio_stat_nxp *radio_stat_nxp = NULL;
         wifi_radio_stat_nxp *radio_stat_nxp_tmp = NULL;
+        wifi_peer_info *peer_nxp = NULL;
+        wifi_peer_info *peer = NULL;
+        wifi_peer_info_nxp *iface_peer_nxp = NULL;
         u32 each_len = 0;
         u32 total_len = 0;
         u32 peer_size = 0;
@@ -185,6 +198,7 @@ public:
         id = reply.get_vendor_id();
         nla_parse(tb_vendor, NXP_ATTR_LL_STATS_MAX, vendor_data, len, NULL);
 
+#if PLATFORM_SDK_VERSION >= 34
 	if (is_driver_interface_version_atleast(mInfo, 3)) {
             /** Check if multi-link stats are present */
             if (tb_vendor[NXP_ATTR_LL_STATS_IFACE_ML]) {
@@ -198,15 +212,20 @@ public:
                 return NL_SKIP;
             }
 	} else {
+#endif
             //Driver does not have support for multi link layer stats
             if (tb_vendor[NXP_ATTR_LL_STATS_IFACE]) {
+#if PLATFORM_SDK_VERSION >= 34
                 is_ml_stat = false;
+#endif
                 ALOGV("Received legacy/single-link layer stats");
             } else {
                 ALOGE("No interface stats found in response\n");
                 return NL_SKIP;
 	    }
+#if PLATFORM_SDK_VERSION >= 34
 	}
+#endif
 
         /** Process Num of RADIO */
         if(!tb_vendor[NXP_ATTR_LL_STATS_NUM_RADIOS]){
@@ -272,6 +291,7 @@ public:
 #endif
         }
 
+#if PLATFORM_SDK_VERSION >= 34
         if (is_ml_stat) {
             // Process Multi-Link Stats
             wifi_iface_ml_stat_nxp *ml_stat_nxp =
@@ -342,8 +362,8 @@ public:
 
                 // Calculate per_link_size which will be used to move to next link
                 u32 per_link_size = fixed_per_link_size;
-                wifi_peer_info *peer_nxp = link_nxp->peer_info;
-                wifi_peer_info *peer = link->peer_info;
+                peer_nxp = link_nxp->peer_info;
+                peer = link->peer_info;
                 // Copy peer info
                 for (int j = 0; j < link->num_peers; j++) {
                     peer_size = offsetof(wifi_peer_info, rate_stats) +
@@ -387,6 +407,7 @@ public:
                 ALOGW("No multi-link stats handler registered");
             }
         } else {
+#endif //PLATFORM_SDK_VERSION >= 34
             /** Process IFACE */
             iface_stat_nxp = (wifi_iface_stat_nxp *)nla_data(tb_vendor[NXP_ATTR_LL_STATS_IFACE]);
             if (iface_stat_nxp == NULL) {
@@ -419,22 +440,22 @@ public:
             iface_stat->rssi_ack = iface_stat_nxp->rssi_ack;
             memcpy((u8 *)iface_stat->ac, iface_stat_nxp->ac,sizeof(wifi_wmm_ac_stat)*WIFI_AC_MAX);
             iface_stat->num_peers = iface_stat_nxp->num_peers;
-            wifi_peer_info_nxp *peer_nxp = iface_stat_nxp->peer_info;
-            wifi_peer_info *peer = iface_stat->peer_info;
+            iface_peer_nxp = iface_stat_nxp->peer_info;
+            peer = iface_stat->peer_info;
             for (i = 0; i < iface_stat->num_peers; i++) {
                 peer_size = offsetof(wifi_peer_info, rate_stats) +
-                               (peer_nxp->num_rate * sizeof(wifi_rate_stat));
-                peer->type = peer_nxp->type;
-                memcpy(peer->peer_mac_address, peer_nxp->peer_mac_address, 6);
-                peer->capabilities = peer_nxp->capabilities;
+                               (iface_peer_nxp->num_rate * sizeof(wifi_rate_stat));
+                peer->type = iface_peer_nxp->type;
+                memcpy(peer->peer_mac_address, iface_peer_nxp->peer_mac_address, 6);
+                peer->capabilities = iface_peer_nxp->capabilities;
 #if PLATFORM_SDK_VERSION >= 31
-                peer->bssload.sta_count = peer_nxp->bssload.sta_count;
-                peer->bssload.chan_util = peer_nxp->bssload.chan_util;
+                peer->bssload.sta_count = iface_peer_nxp->bssload.sta_count;
+                peer->bssload.chan_util = iface_peer_nxp->bssload.chan_util;
 #endif
-                peer->num_rate = peer_nxp->num_rate;
-                memcpy(peer->rate_stats, peer_nxp->rate_stats,
+                peer->num_rate = iface_peer_nxp->num_rate;
+                memcpy(peer->rate_stats, iface_peer_nxp->rate_stats,
                        (sizeof(wifi_rate_stat) * peer->num_rate));
-                peer_nxp = (wifi_peer_info_nxp *)((u8 *)peer_nxp + peer_size);
+                iface_peer_nxp = (wifi_peer_info_nxp *)((u8 *)iface_peer_nxp + peer_size);
                 peer = (wifi_peer_info *)((u8 *)peer + peer_size);
             }
 
@@ -445,15 +466,19 @@ public:
             } else {
                 ALOGW("No linklayer stats handler registered");
             }
+#if PLATFORM_SDK_VERSION >= 34
         }
+#endif
 
 exit:
         if (radio_stat)
             free(radio_stat);
         if (iface_stat)
             free(iface_stat);
+#if PLATFORM_SDK_VERSION >= 34
         if (ml_stat)
             free(ml_stat);
+#endif
         return ret;
     }
 };
@@ -639,6 +664,7 @@ static void dump_radio_stat(u32 num_radio, wifi_radio_stat *radio_stat)
     }
 }
 
+#if PLATFORM_SDK_VERSION >= 34
 /**
  * @brief Dump multi link layer statistics
  *
@@ -766,6 +792,7 @@ static void dump_multi_link_layer_stat(u32 num_radio, wifi_radio_stat *radio_sta
 
     ALOGV("========== Multi Link Layer Statistics Dump End ==========");
 }
+#endif //PLATFORM_SDK_VERSION >= 34
 
 /**
  * @brief Dump legacy/single-link layer statistics

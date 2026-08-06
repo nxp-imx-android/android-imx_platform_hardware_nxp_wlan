@@ -4,6 +4,16 @@ HAL code can support Android Q,R,S.
 
 ChangeLog
 
+
+2026-July-22 - v009.030
+* Multi link layer stats code compatibility with older android version.
+
+2026-Jun-18 - v009.029
+* RTT 802.11mc code improvement.
+
+2026-May-28 - v009.028
+* Add support for RTT ranging using 802.11mc protocol.
+
 2026-April-16 - v009.027
 * Add Multi link layer stats support - if driver sends multi link layer stats,
   process and send multi link layer stats to Android framework using

@@ -184,7 +184,7 @@ wifi_error wifi_register_cmd(wifi_handle handle, int id, WifiCommand *cmd)
 {
     hal_info *info = (hal_info *)handle;
 
-    ALOGI("registering command %d", id);
+    ALOGV("registering command %d", id);
 
     wifi_error result = WIFI_ERROR_OUT_OF_MEMORY;
 
@@ -302,7 +302,7 @@ bool is_driver_interface_version_atleast(hal_info *info, u8 expected_version)
    return expected_version <= info->driver_interface_version;
 }
 
-#if defined(NXP_VHAL_PRIV_CMD)
+#if defined(NXP_VHAL_PRIV_CMD) || defined(CSI_SUPPORT)
 int prepare_buffer(u8 *buffer, char* cmd, u32 num, char *args[])
 {
     u8 *pos = NULL;
@@ -332,7 +332,9 @@ int prepare_buffer(u8 *buffer, char* cmd, u32 num, char *args[])
 
     return WIFI_SUCCESS;
 }
+#endif /* NXP_VHAL_PRIV_CMD || CSI_SUPPORT */
 
+#if defined(NXP_VHAL_PRIV_CMD)
 /**
  *  @brief Convert char to hex integer
  *

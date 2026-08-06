@@ -19,6 +19,20 @@ package {
     ],
 }
 
+// Prebuilt libcsi static library (built outside AOSP with Android NDK)
+// Place the NDK-built libcsi.a at: prebuilt/libcsi/libcsi.a
+// Uncomment below for RTT support
+//cc_prebuilt_library_static {
+//    name: "libcsi",
+//    proprietary: true,
+//    arch: {
+//        arm64: {
+//            srcs: ["prebuilt/libcsi/libcsi.a"],
+//        },
+//    },
+//    export_include_dirs: ["prebuilt/libcsi/include"],
+//}
+
 soong_config_module_type_import {
     from: "frameworks/opt/net/wifi/libwifi_hal/Android.bp",
     module_types: ["wifi_cc_defaults"],
@@ -68,6 +82,11 @@ cc_library_static {
         "libutils",
         "libbase",
     ],
+
+    //Uncomment below for RTT support
+    //whole_static_libs: [
+    //    "libcsi"
+    //],
     proprietary: true,
 }
 
