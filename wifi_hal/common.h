@@ -62,7 +62,7 @@
 #include <stdarg.h>
 #include "pkt_stats.h"
 
-#define WIFI_HAL_VERSION      "009.030"
+#define WIFI_HAL_VERSION      "009.031"
 
 /* WIFI_HAL_INTERFACE_VERSION is used for wifi_hal and driver backward/forward
  * compatibilty check.
@@ -162,9 +162,6 @@ const uint32_t MARVELL_OUI = 0x005043;
 #define NXP_EVENT_FW_RESET_FAILURE 0x3
 #define NXP_EVENT_FW_RESET_START 0x4
 #define NXP_EVENT_PLINK_STATS 0x5  // Vendor event ID for Peer-Link (PLINK) statistics.
-#ifdef CSI_SUPPORT
-#define NXP_EVENT_CSI 0x10011
-#endif
 
 #define NL_MSG_HDR_OVERHEAD_LEN		128u
 #define NL_MSG_MAX_LEN                  8192u
@@ -177,7 +174,7 @@ const uint32_t MARVELL_OUI = 0x005043;
 #define FULL_MACSTR "%02x:%02x:%02x:%02x:%02x:%02x"
 #define FULL_MAC2STR(a) (a)[0], (a)[1], (a)[2], (a)[3], (a)[4], (a)[5]
 
-#if defined(NXP_VHAL_PRIV_CMD) || defined(CSI_SUPPORT)
+#if defined(NXP_VHAL_PRIV_CMD)
 /////////////////////////////////////////////
 //mlanutl command support via VHAL
 /** IOCTL number */
@@ -224,7 +221,7 @@ typedef struct android_wifi_priv_cmd {
  #define     cpu_to_le16(x)  (x)   //Do nothing
 
 int prepare_buffer(u8 *buffer, char* cmd, u32 num, char *args[]);
-#endif /* NXP_VHAL_PRIV_CMD || CSI_SUPPORT */
+#endif /* NXP_VHAL_PRIV_CMD */
 
 #if defined(NXP_VHAL_PRIV_CMD)
 /** Action field value: get */
@@ -344,64 +341,6 @@ typedef struct _ed_mac_ctrl {
 ///////////////////////////////////////////
 #endif //NXP_VHAL_PRIV_CMD
 
-#if defined(CSI_SUPPORT)
-/** Unsigned character, 1 byte */
-typedef unsigned char t_u8;
-
-/** Unsigned short integer */
-typedef unsigned short t_u16;
-
-/** Integer */
-typedef signed int t_s32;
-/** Unsigned integer */
-typedef unsigned int t_u32;
-
-/** Long long integer */
-typedef signed long long t_s64;
-
-/** Void pointer (4-bytes) */
-typedef    void           t_void;
-
-/** Host command for CSI ACK */
-#define HostCmd_CMD_DEBUG   (0x8B)
-
-/** Event header */
-typedef struct _event_header
-{
-    /** Event ID */
-    t_u32 event_id;
-    /** Event data */
-    t_u8 event_data[];
-} __attribute__ ((packed)) event_header;
-
-/** CSI ACK command structure */
-typedef struct _csi_ack_cmd {
-    /** HostCmd_DS_GEN */
-    HostCmd_DS_GEN cmd_hdr;
-    /** Action */
-    u16 action;
-    /** Sub ID for CSI ACK */
-    u16 sub_id;
-    /** ACK flag */
-    u32 ack;
-    /** Phase roll from CSI processing */
-    u32 phase_roll;
-    /** First path delay from CSI processing */
-    u32 firstpath_delay;
-    /** FFT size pointer from CSI processing */
-    u32 fft_size_pointer;
-    /** CSI TSF timestamp */
-    u32 csi_tsf;
-} __attribute__ ((packed)) hostcmd_csi_ack;
-
-/** CSI ACK sub ID */
-#define CSI_ACK_SUB_ID      0x333
-
-/* Function declaration */
-wifi_error send_csi_ack(wifi_interface_handle iface, unsigned int *resArray);
-
-#endif /* CSI_SUPPORT */
-
 /* vendor commands define */
 typedef enum {
     /* don't use 0 as a valid subcommand */
@@ -453,6 +392,10 @@ typedef enum {
     NXP_SUBCMD_RTT_DISABLE_RESPONDER,
     NXP_SUBCMD_RTT_SET_LCI,
     NXP_SUBCMD_RTT_SET_LCR,
+#if PLATFORM_SDK_VERSION >= 34
+    NXP_SUBCMD_RTT_GET_CAPA_V3,             /* 0x1108 */
+    NXP_SUBCMD_RTT_RANGE_REQUEST_V3,        /* 0x1109 */
+#endif /* PLATFORM_SDK_VERSION >= 34 */
     
     /* define all link layer related commands between 0x1200 and 0x12FF */
     NXP_SUBCMD_LL_STATS_SET = 0x1200,
@@ -634,8 +577,4 @@ bool is_driver_interface_version_atleast(hal_info *info, u8 expected_version);
 int prepare_host_cmd_buffer(FILE* fp, char *cmd_name, u8 *buf);
 int process_host_cmd_resp(char *cmd_name, u8 *buf);
 #endif //NXP_VHAL_PRIV_CMD
-#if defined(CSI_SUPPORT)
-wifi_error handle_csi_event(wifi_interface_handle iface, u8 *data, int len);
-#endif //CSI_SUPPORT
 #endif
-

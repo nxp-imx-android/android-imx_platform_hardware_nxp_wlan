@@ -302,7 +302,7 @@ bool is_driver_interface_version_atleast(hal_info *info, u8 expected_version)
    return expected_version <= info->driver_interface_version;
 }
 
-#if defined(NXP_VHAL_PRIV_CMD) || defined(CSI_SUPPORT)
+#if defined(NXP_VHAL_PRIV_CMD)
 int prepare_buffer(u8 *buffer, char* cmd, u32 num, char *args[])
 {
     u8 *pos = NULL;
@@ -332,7 +332,7 @@ int prepare_buffer(u8 *buffer, char* cmd, u32 num, char *args[])
 
     return WIFI_SUCCESS;
 }
-#endif /* NXP_VHAL_PRIV_CMD || CSI_SUPPORT */
+#endif /* NXP_VHAL_PRIV_CMD */
 
 #if defined(NXP_VHAL_PRIV_CMD)
 /**

@@ -77,6 +77,7 @@
 
 
 #define PROP_VENDOR_TRIGGER_PDN "vendor.nxp.trigger_pdn"
+#define PROP_VENDOR_START_CSI_DAEMON "vendor.nxp.wifi.start_csi_daemon"
 
 #if defined(NXP_POST_RECOVERY_SCRIPT)
 #define PROP_VENDOR_WIFI_INIT_CONF "vendor.nxp.wifi.init_conf"
@@ -300,6 +301,8 @@ wifi_error init_wifi_vendor_hal_func_table(wifi_hal_fn *fn)
     fn->wifi_rtt_range_request = wifi_rtt_range_request;
     fn->wifi_rtt_range_cancel = wifi_rtt_range_cancel;
     fn->wifi_get_rtt_capabilities = wifi_get_rtt_capabilities;
+    fn->wifi_get_rtt_capabilities_v3 = wifi_get_rtt_capabilities_v3;
+    fn->wifi_rtt_range_request_v3 = wifi_rtt_range_request_v3;
     fn->wifi_rtt_get_responder_info = wifi_rtt_get_responder_info;
     fn->wifi_enable_responder = wifi_enable_responder;
     fn->wifi_disable_responder = wifi_disable_responder;
@@ -843,6 +846,8 @@ wifi_error wifi_initialize(wifi_handle *handle)
     ALOGD("Wifi HAL version : %s",WIFI_HAL_VERSION);
     ALOGD("Resetting %s property", PROP_VENDOR_TRIGGER_PDN);
     set_prop_int32(PROP_VENDOR_TRIGGER_PDN, 0);
+    ALOGD("Setting %s property", PROP_VENDOR_START_CSI_DAEMON);
+    set_prop_int32(PROP_VENDOR_START_CSI_DAEMON, 1);
 exit:
     if (ret != WIFI_SUCCESS) {
         if (event_sock)

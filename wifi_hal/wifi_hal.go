@@ -86,9 +86,6 @@ func libwifiHalADefaults(ctx android.LoadHookContext) {
         p.Target.Android.Header_libs = append(p.Target.Android.Header_libs, "wifi_legacy_headers")
     }
 
-    //Enable CSI support, uncomment below for RTT support
-    //Cflags = append(Cflags, "-DCSI_SUPPORT")
-
     p.Target.Android.Cflags = Cflags
     p.Target.Android.Cppflags = Cppflags
     p.Target.Android.proprietary = proptools.BoolPtr(true)

@@ -44,17 +44,6 @@
 using namespace android;
 #define RTT_RESULT_SIZE (sizeof(wifi_rtt_result))
 
-#if defined(CSI_SUPPORT)
-extern "C" {
-#include "event.h"
-#include "wls_api.h"
-#include "wls_structure_defs.h"
-}
-// CSI configuration - managed by VHAL
-wls_csi_cfg_t g_vhal_csi_cfg;
-bool g_csi_initialized = false;
-#endif  //CSI_SUPPORT
-
 typedef enum {
     NXP_ATTR_RTT_INVALID = 0,
     NXP_ATTR_RTT_CAPA,
@@ -69,20 +58,17 @@ typedef enum {
     NXP_ATTR_RTT_PREAMBLE,
     NXP_ATTR_RTT_LCI_INFO,
     NXP_ATTR_RTT_LCR_INFO,
+#if PLATFORM_SDK_VERSION >= 34
+    NXP_ATTR_RTT_CAPA_V3,
+    NXP_ATTR_RTT_CONFIG_V3,
+    NXP_ATTR_RTT_RESULT_V3,
+#endif /* PLATFORM_SDK_VERSION >= 34 */
 
     /* keep last */
     NXP_ATTR_RTT_AFTER_LAST,
     NXP_ATTR_RTT_MAX =
     NXP_ATTR_RTT_AFTER_LAST
 } RTT_ATTRIBUTE;
-
-#if defined(CSI_SUPPORT)
-enum attr_csi {
-    ATTR_CSI_INVALID = 0,
-    ATTR_CSI_CONFIG,
-    ATTR_CSI_MAX,
-};
-#endif
 
 typedef enum {
     RTT_SET_LCI,
@@ -95,20 +81,45 @@ typedef enum {
 class GetRttCapa :public WifiCommand
 {
 private:
-    wifi_rtt_capabilities *Capa;
+    wifi_rtt_capabilities    *Capa;
+#if PLATFORM_SDK_VERSION >= 34
+    wifi_rtt_capabilities_v3 *CapaV3;
+#endif /* PLATFORM_SDK_VERSION >= 34 */
+    int version;
 
 public:
+    // Constructor for v1
     GetRttCapa(wifi_interface_handle iface, wifi_rtt_capabilities *capabilities)
         : WifiCommand("GetRttCapa", iface, 0)
     {
-        Capa = capabilities;
+        Capa    = capabilities;
+#if PLATFORM_SDK_VERSION >= 34
+        CapaV3  = NULL;
+#endif /* PLATFORM_SDK_VERSION >= 34 */
+        version = 1;
     }
+
+#if PLATFORM_SDK_VERSION >= 34
+    // Constructor for v3 (11az support)
+    GetRttCapa(wifi_interface_handle iface, wifi_rtt_capabilities_v3 *capabilities)
+        : WifiCommand("GetRttCapa", iface, 0)
+    {
+        Capa    = NULL;
+        CapaV3  = capabilities;
+        version = 3;
+    }
+#endif /* PLATFORM_SDK_VERSION >= 34 */
 
     virtual int create() {
         int ret = 0;
-        ret = mMsg.create(MARVELL_OUI, NXP_SUBCMD_RTT_GET_CAPA);
+#if PLATFORM_SDK_VERSION >= 34
+        int subcmd = (version == 3) ? NXP_SUBCMD_RTT_GET_CAPA_V3 : NXP_SUBCMD_RTT_GET_CAPA;
+#else
+        int subcmd = NXP_SUBCMD_RTT_GET_CAPA;
+#endif /* PLATFORM_SDK_VERSION >= 34 */
+        ret = mMsg.create(MARVELL_OUI, subcmd);
         if (ret < 0) {
-            ALOGE("Failed to create message to get RTT capabilities - %d", ret);
+            ALOGE("Failed to create message to get RTT capabilities (v%d) - %d", version, ret);
             return ret;
         }
         return WIFI_SUCCESS;
@@ -122,19 +133,32 @@ public:
 
         nlattr *tb = (nlattr*)(reply.get_data(NL80211_ATTR_VENDOR_DATA));
         int len = reply.get_vendor_data_len();
-        if(tb == NULL || len == 0){
+        if (tb == NULL || len == 0) {
             ALOGE("ERROR! No data in command response\n");
             return NL_SKIP;
         }
-        
+
         struct nlattr *tb_vendor[NXP_ATTR_RTT_MAX];
-        nla_parse(tb_vendor, (NXP_ATTR_RTT_MAX - 1) ,tb, len, NULL);
-        if (!tb_vendor[NXP_ATTR_RTT_CAPA]){
-            ALOGE("NXP_ATTR_RTT_CAPA not found");
-            return WIFI_ERROR_INVALID_ARGS;
+        nla_parse(tb_vendor, (NXP_ATTR_RTT_MAX - 1), tb, len, NULL);
+
+#if PLATFORM_SDK_VERSION >= 34
+        if (version == 3) {
+            if (!tb_vendor[NXP_ATTR_RTT_CAPA_V3]) {
+                ALOGE("NXP_ATTR_RTT_CAPA_V3 not found");
+                return WIFI_ERROR_INVALID_ARGS;
+            }
+            memcpy(CapaV3, (wifi_rtt_capabilities_v3 *)nla_data(tb_vendor[NXP_ATTR_RTT_CAPA_V3]),
+                   sizeof(wifi_rtt_capabilities_v3));
+        } else
+#endif /* PLATFORM_SDK_VERSION >= 34 */
+        {
+            if (!tb_vendor[NXP_ATTR_RTT_CAPA]) {
+                ALOGE("NXP_ATTR_RTT_CAPA not found");
+                return WIFI_ERROR_INVALID_ARGS;
+            }
+            memcpy(Capa, (wifi_rtt_capabilities *)nla_data(tb_vendor[NXP_ATTR_RTT_CAPA]),
+                   sizeof(wifi_rtt_capabilities));
         }
-        memcpy(Capa, (wifi_rtt_capabilities *)nla_data(tb_vendor[NXP_ATTR_RTT_CAPA]),
-                sizeof(wifi_rtt_capabilities));
         return NL_OK;
     }
 };
@@ -147,45 +171,92 @@ private:
     int mCompleted;
     int Index;
     int totalCnt;
+    int version;                                        // 1 = legacy, 3 = 11az v3
     static const int MAX_RESULTS = 1024;
-    wifi_rtt_result *rttResults[MAX_RESULTS];
-    wifi_rtt_config *rttConfig;
-    wifi_rtt_event_handler Handler;
+    wifi_rtt_result    *rttResults[MAX_RESULTS];        // v1 results
+    wifi_rtt_config    *rttConfig;                      // v1 config
+    wifi_rtt_event_handler    Handler;                  // v1 callback
+#if PLATFORM_SDK_VERSION >= 34
+    wifi_rtt_result_v3 *rttResultsV3[MAX_RESULTS];      // v3 results
+    wifi_rtt_config_v3 *rttConfigV3;                    // v3 config
+    wifi_rtt_event_handler_v3 HandlerV3;                // v3 callback
+#endif /* PLATFORM_SDK_VERSION >= 34 */
     wifi_interface_handle mIface;
 
 public:
+    // v1 constructor
     RttRangeControl(wifi_interface_handle iface, int id, unsigned num_rtt_config,
-                         wifi_rtt_config rtt_config[], wifi_rtt_event_handler handler)
+                    wifi_rtt_config rtt_config[], wifi_rtt_event_handler handler)
     : WifiCommand("RttRangeControl", iface, id)
     {
-        numConfig = num_rtt_config;
-        rttConfig = rtt_config;
-        Handler = handler;
-        memset(rttResults, 0, sizeof(wifi_rtt_result*) * MAX_RESULTS);
+        numConfig   = num_rtt_config;
+        rttConfig   = rtt_config;
+        Handler     = handler;
+        version     = 1;
+        memset(rttResults,   0, sizeof(wifi_rtt_result *)    * MAX_RESULTS);
+#if PLATFORM_SDK_VERSION >= 34
+        rttConfigV3 = NULL;
+        HandlerV3.on_rtt_results_v3 = NULL;
+        memset(rttResultsV3, 0, sizeof(wifi_rtt_result_v3 *) * MAX_RESULTS);
+#endif /* PLATFORM_SDK_VERSION >= 34 */
         Index = 0;
         mCompleted = 0;
         totalCnt = 0;
         mIface = iface;
     }
 
-    RttRangeControl(wifi_interface_handle iface, int id)
+#if PLATFORM_SDK_VERSION >= 34
+    // v3 constructor (11az support)
+    RttRangeControl(wifi_interface_handle iface, int id, unsigned num_rtt_config,
+                    wifi_rtt_config_v3 rtt_config_v3[], wifi_rtt_event_handler_v3 handler)
     : WifiCommand("RttRangeControl", iface, id)
     {
+        numConfig   = num_rtt_config;
+        rttConfig   = NULL;
+        rttConfigV3 = rtt_config_v3;
+        HandlerV3   = handler;
+        Handler.on_rtt_results = NULL;
+        version     = 3;
+        memset(rttResults,   0, sizeof(wifi_rtt_result *)    * MAX_RESULTS);
+        memset(rttResultsV3, 0, sizeof(wifi_rtt_result_v3 *) * MAX_RESULTS);
         Index = 0;
         mCompleted = 0;
         totalCnt = 0;
         mIface = iface;
-        numConfig = 0;
-        rttConfig = NULL;
-        memset(rttResults, 0, sizeof(wifi_rtt_result*) * MAX_RESULTS);
-        Handler.on_rtt_results = NULL;
+    }
+#endif /* PLATFORM_SDK_VERSION >= 34 */
+
+    // Cancel constructor
+    RttRangeControl(wifi_interface_handle iface, int id)
+    : WifiCommand("RttRangeControl", iface, id)
+    {
+        numConfig   = 0;
+        rttConfig   = NULL;
+        version     = 1;
+        memset(rttResults,   0, sizeof(wifi_rtt_result *)    * MAX_RESULTS);
+        Handler.on_rtt_results      = NULL;
+#if PLATFORM_SDK_VERSION >= 34
+        rttConfigV3 = NULL;
+        memset(rttResultsV3, 0, sizeof(wifi_rtt_result_v3 *) * MAX_RESULTS);
+        HandlerV3.on_rtt_results_v3 = NULL;
+#endif /* PLATFORM_SDK_VERSION >= 34 */
+        Index = 0;
+        mCompleted = 0;
+        totalCnt = 0;
+        mIface = iface;
     }
 
     int createSetupRequest(WifiRequest& request) {
         int result = 0;
-        result = request.create(MARVELL_OUI, NXP_SUBCMD_RTT_RANGE_REQUEST);
+#if PLATFORM_SDK_VERSION >= 34
+        int subcmd = (version == 3) ? NXP_SUBCMD_RTT_RANGE_REQUEST_V3
+                                    : NXP_SUBCMD_RTT_RANGE_REQUEST;
+#else
+        int subcmd = NXP_SUBCMD_RTT_RANGE_REQUEST;
+#endif /* PLATFORM_SDK_VERSION >= 34 */
+        result = request.create(MARVELL_OUI, subcmd);
         if (result < 0) {
-            ALOGE("Failed to create message to request RTT range - %d", result);
+            ALOGE("Failed to create message to request RTT range (v%d) - %d", version, result);
             return result;
         }
 
@@ -196,11 +267,23 @@ public:
             return result;
         }
 
-        unsigned len = numConfig * sizeof(wifi_rtt_config);
-        result = request.put(NXP_ATTR_RTT_CONFIG, rttConfig, len);
-        if(result < 0) {
-            ALOGE("Failed to put rtt params\n");
-            return result;
+#if PLATFORM_SDK_VERSION >= 34
+        if (version == 3) {
+            unsigned len = numConfig * sizeof(wifi_rtt_config_v3);
+            result = request.put(NXP_ATTR_RTT_CONFIG_V3, rttConfigV3, len);
+            if (result < 0) {
+                ALOGE("Failed to put rtt v3 params\n");
+                return result;
+            }
+        } else
+#endif /* PLATFORM_SDK_VERSION >= 34 */
+        {
+            unsigned len = numConfig * sizeof(wifi_rtt_config);
+            result = request.put(NXP_ATTR_RTT_CONFIG, rttConfig, len);
+            if (result < 0) {
+                ALOGE("Failed to put rtt params\n");
+                return result;
+            }
         }
         request.attr_end(data);
         return WIFI_SUCCESS;
@@ -239,20 +322,9 @@ public:
             return result;
         }
 
-#if defined(CSI_SUPPORT)
-        result = registerVendorHandler(MARVELL_OUI, NXP_EVENT_CSI);
-        if (result < 0) {
-            ALOGE("Failed to register handler for NXP_EVENT_CSI");
-            unregisterVendorHandler(MARVELL_OUI, NXP_EVENT_CSI);
-            return result;
-        }
-#endif //CSI_SUPPORT
         result = registerVendorHandler(MARVELL_OUI, NXP_EVENT_RTT_RANGE_RESULT);
         if (result < 0) {
             ALOGE("Failed to register handler");
-#if defined(CSI_SUPPORT)
-            unregisterVendorHandler(MARVELL_OUI, NXP_EVENT_CSI);
-#endif //CSI_SUPPORT
             unregisterVendorHandler(MARVELL_OUI, NXP_EVENT_RTT_RANGE_RESULT);
             return result;
         }
@@ -273,9 +345,6 @@ public:
                 return result;
             }
         }
-#if defined(CSI_SUPPORT)
-        unregisterVendorHandler(MARVELL_OUI, NXP_EVENT_CSI);
-#endif //CSI_SUPPORT
         unregisterVendorHandler(MARVELL_OUI, NXP_EVENT_RTT_RANGE_RESULT);
         return WIFI_SUCCESS;
     }
@@ -295,34 +364,10 @@ public:
         int len = event.get_vendor_data_len();
         int event_id = event.get_vendor_subcmd();
 
-
-#if defined(CSI_SUPPORT)
-        if (event_id == NXP_EVENT_CSI) {
-            ALOGV("Received CSI vendor event");
-        
-            if (vendor_data == NULL || len == 0) {
-                ALOGE("Error! No NXP_EVENT_CSI data found");
-                return NL_SKIP;
-            }
-
-            struct nlattr *tb_vendor[ATTR_CSI_MAX];
-            nla_parse(tb_vendor, (ATTR_CSI_MAX - 1), (struct nlattr *)nla_data(vendor_data),
-                      nla_len(vendor_data), NULL);
-            if (tb_vendor[ATTR_CSI_CONFIG]) {
-                u8 *data = (u8 *)nla_data(tb_vendor[ATTR_CSI_CONFIG]);
-                int csi_len = nla_len(tb_vendor[ATTR_CSI_CONFIG]);
-                handle_csi_event(mIface, data, csi_len);
-            } else {
-                ALOGE("ATTR_CSI_CONFIG not found");
-            }
-            return NL_SKIP;
-        }
-#endif
-
         if (event_id != NXP_EVENT_RTT_RANGE_RESULT) {
             ALOGD("Error! Unknown event received, event_id: %d",
                     NXP_EVENT_RTT_RANGE_RESULT);
-                return NL_SKIP;
+            return NL_SKIP;
         }
 
         if (vendor_data == NULL || len == 0) {
@@ -332,20 +377,22 @@ public:
 
         for (nl_iterator it(vendor_data); it.has_next(); it.next()) {
             if (it.get_type() == NXP_ATTR_RTT_RESULT_COMPLETE) {
-                /* 1: result event is complete  0: resultes event is not complete */
+                /* 1: result event is complete  0: result event is not complete */
                 mCompleted = it.get_u32();
                 ALOGV("retrieved completed flag : %d\n", mCompleted);
             } else if (it.get_type() == NXP_ATTR_RTT_RESULT_NUM) {
                 result_cnt = it.get_u32();
                 ALOGV("Number of RTT results: %d\n", result_cnt);
-            } else if(it.get_type() == NXP_ATTR_RTT_RESULT_FULL) {
-                unsigned long result_len = 0;
-
-                result_len = it.get_len();
-                data = (u8 *)(it.get_data());
+            } else if (it.get_type() == NXP_ATTR_RTT_RESULT_FULL) {
+                unsigned long result_len = it.get_len();
+                data  = (u8 *)(it.get_data());
                 pHead = data;
-                pEnd = data;
-                pEnd += result_len;
+                pEnd  = data + result_len;
+
+                if (version != 1) {
+			ALOGE("RTT_RESULT received for RTT version %d", version);
+		}
+                /*  v1 result parsing */
                 if(result_len < RTT_RESULT_SIZE){
                     ALOGE("Event buffer size is too small\n");
                     return NL_SKIP;
@@ -381,48 +428,135 @@ public:
                             }
                         }
                     }
+                    Index++;
+		}
+#if PLATFORM_SDK_VERSION >= 34
+            } else if (it.get_type() == NXP_ATTR_RTT_RESULT_V3) {
+                unsigned long result_len = it.get_len();
+                data  = (u8 *)(it.get_data());
+                pHead = data;
+                pEnd  = data + result_len;
+
+                if (version != 3) {
+			ALOGE("RTT_RESULT_V3 received for RTT version %d", version);
+		}
+                /*  v3 result parsing */
+                if (result_len < sizeof(wifi_rtt_result_v3)) {
+                    ALOGE("Event buffer size is too small for v3 result\n");
+                    return NL_SKIP;
                 }
-                Index ++;
+                rttResultsV3[Index] = (wifi_rtt_result_v3 *)malloc(sizeof(wifi_rtt_result_v3));
+                if (!rttResultsV3[Index]) {
+                    ALOGE("Failed to allocate memory for rtt result v3\n");
+                    return NL_SKIP;
+                }
+                memset(rttResultsV3[Index], 0, sizeof(wifi_rtt_result_v3));
+                memcpy(rttResultsV3[Index], data, sizeof(wifi_rtt_result_v3));
+                /* Clear LCI/LCR pointers inside the embedded legacy result */
+                rttResultsV3[Index]->rtt_result.rtt_result.LCI = NULL;
+                rttResultsV3[Index]->rtt_result.rtt_result.LCR = NULL;
+                /* Driver does not send optional LCI/LCR in RTT_RESULT,
+                 * hence skip parsing these TLV.
+                 * If required, support needs to added at both driver and vhal side.
+                 */
+                Index++;
+#endif /* PLATFORM_SDK_VERSION >= 34 */
             }
         }
+
         totalCnt = Index;
         if (mCompleted) {
             unregisterVendorHandler(MARVELL_OUI, NXP_EVENT_RTT_RANGE_RESULT);
-            if(Handler.on_rtt_results){
-                 (Handler.on_rtt_results)(id(), totalCnt, rttResults);
+
+#if PLATFORM_SDK_VERSION >= 34
+            if (version == 3) {
+                if (HandlerV3.on_rtt_results_v3) {
+                    (HandlerV3.on_rtt_results_v3)(id(), totalCnt, rttResultsV3);
+                }
+                for (int n = 0; n < totalCnt; n++) {
+                    wifi_rtt_result    *r  = &rttResultsV3[n]->rtt_result.rtt_result;
+                    wifi_rtt_result_v2 *r2 = &rttResultsV3[n]->rtt_result;
+                    ALOGV("RTT v3 result[%d]: Addr " FULL_MACSTR
+                          ", burst_num = %02x, measurement_num = %02x,"
+                          " success_num = %02x, number_per_burst_peer = %02x, status = %02x,"
+                          " retry_after_duration = %02x, type = %02x, rssi = %02x, rssi_spread = %02x,"
+                          " rtt = %ld, rtt_sd = %ld, rtt_spread = %ld,"
+                          " distance_mm = %02x, distance_sd_mm = %02x, distance_spread_mm = %02x,"
+                          " ts = %ld, burst_duration = %02x, negotiated_burst_num = %02x,"
+                          " frequency = %d, packet_bw = %d,"
+                          " i2r_tx_ltf_repetition_count = %d, r2i_tx_ltf_repetition_count = %d,"
+                          " ntb_min_measurement_time = %llu, ntb_max_measurement_time = %llu,"
+                          " num_tx_sts = %d, num_rx_sts = %d",
+                          n, FULL_MAC2STR(r->addr),
+                          r->burst_num, r->measurement_number,
+                          r->success_number, r->number_per_burst_peer,
+                          r->status, r->retry_after_duration, r->type,
+                          r->rssi, r->rssi_spread,
+                          r->rtt, r->rtt_sd, r->rtt_spread,
+                          r->distance_mm, r->distance_sd_mm, r->distance_spread_mm,
+                          r->ts, r->burst_duration, r->negotiated_burst_num,
+                          r2->frequency, r2->packet_bw,
+                          rttResultsV3[n]->i2r_tx_ltf_repetition_count,
+                          rttResultsV3[n]->r2i_tx_ltf_repetition_count,
+                          (unsigned long long)rttResultsV3[n]->ntb_min_measurement_time,
+                          (unsigned long long)rttResultsV3[n]->ntb_max_measurement_time,
+                          rttResultsV3[n]->num_tx_sts,
+                          rttResultsV3[n]->num_rx_sts);
+                    if (r->LCI) {
+                        ALOGV("lci_id = %d\tlci_len = %d\n", r->LCI->id, r->LCI->len);
+                        ALOGV("data :\n");
+                        for (int lci_index = 0; lci_index < r->LCI->len; lci_index++)
+                            ALOGV("%02x ", r->LCI->data[lci_index]);
+                    }
+                    if (r->LCR) {
+                        ALOGV("lcr_id = %d\tlcr_len = %d\n", r->LCR->id, r->LCR->len);
+                        for (int lcr_index = 0; lcr_index < r->LCR->len; lcr_index++)
+                            ALOGV("%02x ", r->LCR->data[lcr_index]);
+                    }
+                }
+                for (int m = 0; m < totalCnt; m++) {
+                    free(rttResultsV3[m]);
+                    rttResultsV3[m] = NULL;
+                }
+            } else
+#endif /* PLATFORM_SDK_VERSION >= 34 */
+            {
+                if (Handler.on_rtt_results) {
+                    (Handler.on_rtt_results)(id(), totalCnt, rttResults);
+                }
+                for (int n = 0; n < totalCnt; n++) {
+                    ALOGV("RTT result[%d]: Addr " FULL_MACSTR ", burst_num = %02x, measurement_num = %02x, "
+                          "success_num = %02x, number_per_burst_peer = %02x, status = %02x, "
+                          "retry_after_duration = %02x, type = %02x, rssi = %02x, rssi_spread = %02x, "
+                          "rtt = %ld, rtt_sd = %ld, rtt_spread = %ld, distance_mm = %02x, distance_sd_mm = %02x,"
+                          "distance_spread_mm = %02x, ts = %ld, burst_duration = %02x, "
+                          "negotiated_burst_num = %02x", n, FULL_MAC2STR(rttResults[n]->addr),
+                           rttResults[n]->burst_num, rttResults[n]->measurement_number,
+                           rttResults[n]->success_number, rttResults[n]->number_per_burst_peer,
+                           rttResults[n]->status, rttResults[n]->retry_after_duration, rttResults[n]->type,
+                           rttResults[n]->rssi, rttResults[n]->rssi_spread, rttResults[n]->rtt,
+                           rttResults[n]->rtt_sd, rttResults[n]->rtt_spread, rttResults[n]->distance_mm,
+                           rttResults[n]->distance_sd_mm, rttResults[n]->distance_spread_mm,
+                           rttResults[n]->ts, rttResults[n]->burst_duration,
+                           rttResults[n]->negotiated_burst_num);
+                    if (rttResults[n]->LCI) {
+                        ALOGV("lci_id = %d\tlci_len = %d\n", rttResults[n]->LCI->id, rttResults[n]->LCI->len);
+                        ALOGV("data :\n");
+                        for (int lci_index = 0; lci_index < rttResults[n]->LCI->len; lci_index++)
+                            ALOGV("%02x ", rttResults[n]->LCI->data[lci_index]);
+                    }
+                    if (rttResults[n]->LCR) {
+                        ALOGV("lcr_id = %d\tlcr_len = %d\n", rttResults[n]->LCR->id, rttResults[n]->LCR->len);
+                        for (int lcr_index = 0; lcr_index < rttResults[n]->LCR->len; lcr_index++)
+                            ALOGV("%02x ", rttResults[n]->LCR->data[lcr_index]);
+                    }
+                }
+                for (int m = 0; m < totalCnt; m++) {
+                    free(rttResults[m]);
+                    rttResults[m] = NULL;
+                }
             }
-            for(int n = 0; n < totalCnt; n++){
-                 ALOGV("RTT result[%d]: Addr " FULL_MACSTR ", burst_num = %02x, measurement_num = %02x, "
-                       "success_num = %02x, number_per_burst_peer = %02x, status = %02x, "
-                       "retry_after_duration = %02x, type = %02x, rssi = %02x, rssi_spread = %02x, "
-                       "rtt = %ld, rtt_sd = %ld, rtt_spread = %ld, distance_mm = %02x, distance_sd_mm = %02x,"
-                       "distance_spread_mm = %02x, ts = %ld, burst_duration = %02x, "
-                       "negotiated_burst_num = %02x", n, FULL_MAC2STR(rttResults[n]->addr),
-                        rttResults[n]->burst_num, rttResults[n]->measurement_number,
-                        rttResults[n]->success_number, rttResults[n]->number_per_burst_peer,
-                        rttResults[n]->status, rttResults[n]->retry_after_duration, rttResults[n]->type,
-                        rttResults[n]->rssi, rttResults[n]->rssi_spread, rttResults[n]->rtt,
-                        rttResults[n]->rtt_sd, rttResults[n]->rtt_spread, rttResults[n]->distance_mm,
-                        rttResults[n]->distance_sd_mm, rttResults[n]->distance_spread_mm,
-                        rttResults[n]->ts, rttResults[n]->burst_duration, rttResults[n]->negotiated_burst_num);
-                 if(rttResults[n]->LCI){
-                     ALOGV("lci_id = %d\tlci_len = %d\n", rttResults[n]->LCI->id, rttResults[n]->LCI->len);
-                     ALOGV("data :\n");
-                     for(int lci_index = 0; lci_index < rttResults[n]->LCI->len; lci_index ++){
-                         ALOGV("%02x ", rttResults[n]->LCI->data[lci_index]);
-                     }
-                 }
-                 if(rttResults[n]->LCR){
-                     ALOGV("lcr_id = %d\tlcr_len = %d\n", rttResults[n]->LCR->id, rttResults[n]->LCR->len);
-                     for (int lcr_index = 0; lcr_index < rttResults[n]->LCR->len; lcr_index ++){
-                         ALOGV("%02x ", rttResults[n]->LCR->data[lcr_index]);
-                     }
-                 }
-            }
-            for (int m = 0; m < totalCnt; m++) {
-                free(rttResults[m]);
-                rttResults[m] = NULL;
-            }
+
             totalCnt = Index = 0;
             WifiCommand *cmd = wifi_unregister_cmd(wifiHandle(), id());
             if (cmd)
@@ -514,6 +648,23 @@ wifi_error wifi_rtt_range_cancel(wifi_request_id id,  wifi_interface_handle ifac
     return WIFI_ERROR_INVALID_ARGS;
 }
 
+#if PLATFORM_SDK_VERSION >= 34
+/* v3 API to request RTT measurement (11az support) */
+wifi_error wifi_rtt_range_request_v3(wifi_request_id id,
+                                     wifi_interface_handle iface,
+                                     unsigned num_rtt_config,
+                                     wifi_rtt_config_v3 rtt_config_v3[],
+                                     wifi_rtt_event_handler_v3 handler)
+{
+    wifi_handle handle = getWifiHandle(iface);
+    RttRangeControl *RangeReq = new RttRangeControl(iface, id, num_rtt_config,
+                                                    rtt_config_v3, handler);
+    wifi_register_cmd(handle, id, RangeReq);
+    int ret = RangeReq->start();
+    return (wifi_error) ret;
+}
+#endif /* PLATFORM_SDK_VERSION >= 34 */
+
 /* API to get RTT capabilities */
 wifi_error wifi_get_rtt_capabilities(wifi_interface_handle iface,
                                         wifi_rtt_capabilities *capabilities)
@@ -530,6 +681,35 @@ wifi_error wifi_get_rtt_capabilities(wifi_interface_handle iface,
            capabilities->responder_supported, capabilities->mc_version);
     return (wifi_error) ret;
 }
+
+#if PLATFORM_SDK_VERSION >= 34
+/* API to get RTT capabilities v3 (11az support) */
+wifi_error wifi_get_rtt_capabilities_v3(wifi_interface_handle iface,
+                                        wifi_rtt_capabilities_v3 *capabilities)
+{
+    int ret = 0;
+    GetRttCapa RttCapa(iface, capabilities);
+    ret = RttCapa.requestResponse();
+    ALOGV("wifi_get_rtt_capabilities_v3: "
+          "rtt_one_sided_supported: %d, rtt_ftm_supported: %d, lci_support: %d, lcr_support: %d, "
+          "preamble_support: %d, bw_support: %d, responder_supported: %d, mc_version: %d, "
+          "az_preamble_support: %d, az_bw_support: %d, "
+          "ntb_initiator_supported: %d, ntb_responder_supported: %d",
+           capabilities->rtt_capab.rtt_one_sided_supported,
+           capabilities->rtt_capab.rtt_ftm_supported,
+           capabilities->rtt_capab.lci_support,
+           capabilities->rtt_capab.lcr_support,
+           capabilities->rtt_capab.preamble_support,
+           capabilities->rtt_capab.bw_support,
+           capabilities->rtt_capab.responder_supported,
+           capabilities->rtt_capab.mc_version,
+           capabilities->az_preamble_support,
+           capabilities->az_bw_support,
+           capabilities->ntb_initiator_supported,
+           capabilities->ntb_responder_supported);
+    return (wifi_error) ret;
+}
+#endif /* PLATFORM_SDK_VERSION >= 34 */
 
 /* API to get RTT responder info */
 wifi_error wifi_rtt_get_responder_info(wifi_interface_handle iface, 
@@ -763,146 +943,3 @@ wifi_error wifi_set_lcr(wifi_request_id id, wifi_interface_handle iface,
     return (wifi_error) ret;
 }
 
-#if defined(CSI_SUPPORT)
-
-/**
- * @brief Initialize CSI configuration
- */
-void init_csi_config()
-{
-    if (!g_csi_initialized) {
-        memset(&g_vhal_csi_cfg, 0, sizeof(g_vhal_csi_cfg));
-        g_vhal_csi_cfg.wls_processing_input.enableCsi = 1;
-        g_csi_initialized = true;
-        ALOGV("CSI configuration initialized");
-    }
-}
-
-/**
- * @brief Handle CSI vendor event
- * @param iface     WiFi interface handle
- * @param data      CSI event data
- * @param len       Length of CSI event data
- * @return          WIFI_SUCCESS on success
- */
-wifi_error handle_csi_event(wifi_interface_handle iface, u8 *data, int len)
-{
-    wifi_error ret;
-    unsigned int resArray[8];
-
-    if (!data || len <= 0) {
-        ALOGE("handle_csi_event: Invalid CSI data");
-        return WIFI_ERROR_INVALID_ARGS;
-    }
-
-    /* Initialize CSI config if not done */
-    init_csi_config();
-
-    /* Process CSI event using libcsi */
-    event_header *evt = (event_header *)data;
-
-    proc_csi_event_wls(evt, resArray, &g_vhal_csi_cfg);
-
-    /* Send CSI ACK to firmware */
-    ret = send_csi_ack(iface, resArray);
-    if (ret != WIFI_SUCCESS) {
-        ALOGE("handle_csi_event: Failed to send CSI ACK");
-    }
-
-    return ret;
-}
-
-/**
- * @brief Send CSI ACK via IOCTL
- * @param iface     WiFi interface handle
- * @param resArray  Array containing CSI processing results
- *
- * @return          WIFI_SUCCESS on success, WIFI_ERROR_* on failure
- */
-wifi_error send_csi_ack(wifi_interface_handle iface, unsigned int *resArray)
-{
-    int ret = WIFI_SUCCESS;
-    u8 *buffer = NULL;
-    hostcmd_csi_ack *phostcmd = NULL;
-    interface_info *ifaceInfo = getIfaceInfo(iface);
-    struct ifreq ifr;
-    android_wifi_priv_cmd priv_cmd;
-    int sockfd = -1;
-
-    /* Validate input */
-    if (!iface || !resArray) {
-        ALOGE("send_csi_ack: Invalid parameters");
-        return WIFI_ERROR_INVALID_ARGS;
-    }
-
-    /* Allocate buffer */
-    buffer = (u8 *)malloc(BUFFER_LENGTH);
-    if (!buffer) {
-        ALOGE("send_csi_ack: Cannot allocate buffer for command!");
-        return WIFI_ERROR_OUT_OF_MEMORY;
-    }
-
-    /* Prepare buffer with hostcmd prefix */
-    prepare_buffer(buffer, (char *)PRIV_CMD_HOSTCMD, 0, NULL);
-
-    phostcmd = (hostcmd_csi_ack *)(buffer + strlen(CMD_NXP) +
-                                   strlen(PRIV_CMD_HOSTCMD) + BUF_HEADER_SIZE);
-
-    phostcmd->cmd_hdr.command = cpu_to_le16(HostCmd_CMD_DEBUG);
-    phostcmd->cmd_hdr.size = S_DS_GEN + sizeof(hostcmd_csi_ack);
-
-    phostcmd->action = 0;
-    phostcmd->sub_id = CSI_ACK_SUB_ID;
-    phostcmd->ack = 1;
-
-    phostcmd->phase_roll        = resArray[0];
-    phostcmd->firstpath_delay   = resArray[1];
-    phostcmd->fft_size_pointer  = resArray[2];
-    phostcmd->csi_tsf           = resArray[3];
-
-    phostcmd->cmd_hdr.size += 6 * sizeof(t_u32);
-    phostcmd->cmd_hdr.size = cpu_to_le16(phostcmd->cmd_hdr.size);
-
-    /* Prepare IOCTL request */
-    memset(&ifr, 0, sizeof(ifr));
-    strncpy(ifr.ifr_name, ifaceInfo->name, IFNAMSIZ - 1);
-
-    memset(&priv_cmd, 0, sizeof(priv_cmd));
-    priv_cmd.buf = (u64)(uintptr_t)buffer;
-    priv_cmd.used_len = BUFFER_LENGTH;
-    priv_cmd.total_len = BUFFER_LENGTH;
-
-    ifr.ifr_data = (char *)&priv_cmd;
-
-    /* Create socket for IOCTL */
-    sockfd = socket(AF_INET, SOCK_STREAM, 0);
-    if (sockfd < 0) {
-        ALOGE("send_csi_ack: Failed to create socket - %s", strerror(errno));
-        free(buffer);
-        return WIFI_ERROR_UNKNOWN;
-    }
-
-    /* Send IOCTL */
-    if (ioctl(sockfd, MLAN_ETH_PRIV, &ifr) < 0) {
-        ALOGE("send_csi_ack: IOCTL failed - %s", strerror(errno));
-        ret = WIFI_ERROR_UNKNOWN;
-    } else {
-        /* Process response - check result field */
-        HostCmd_DS_GEN *resp = (HostCmd_DS_GEN *)(buffer + strlen(CMD_NXP) +
-                                                   strlen(PRIV_CMD_HOSTCMD) + BUF_HEADER_SIZE);
-        if (resp->result == 0) {
-            ALOGV("send_csi_ack: CSI ACK: SUCCESS (phase_roll=0x%x, firstpath_delay=0x%x, "
-		"csi_tsf=0x%x)",
-                  resArray[0], resArray[1], resArray[3]);
-        } else {
-            ALOGE("send_csi_ack: CSI ACK failed, result=%d", resp->result);
-            ret = WIFI_ERROR_UNKNOWN;
-        }
-    }
-
-    close(sockfd);
-    free(buffer);
-    return (wifi_error)ret;
-}
-
-#endif /* CSI_SUPPORT */
